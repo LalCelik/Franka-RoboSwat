@@ -16,7 +16,7 @@ setup(
     zip_safe=True,
     maintainer='danishgalebotswe',
     maintainer_email='danishgalebotswe2026@u.northwestern.edu',
-    description='TODO: Package description',
+    description='Python interface for controlling a franka',
     license='Apache-2.0',
     extras_require={
         'test': [
