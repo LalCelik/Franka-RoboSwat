@@ -11,7 +11,6 @@ CollisionObject
 
 """
 
-
 class PlanningScene():
     """Controls plan for scene"""
 
