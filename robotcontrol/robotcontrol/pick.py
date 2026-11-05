@@ -26,7 +26,6 @@ class Picker(Node):
         # self.MotionPlanningInterface
         self.callback_group = MutuallyExclusiveCallbackGroup()
         self.pick_srv = self.create_service(Empty, "pick", self.pick_callback, callback_group = self.callback_group)
-        
     
 
     def pick_callback():
