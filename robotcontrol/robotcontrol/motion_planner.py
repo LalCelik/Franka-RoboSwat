@@ -14,13 +14,13 @@ class MotionPlanner():
         
         self.node = Node()
 
-        self._client = ActionClient(self, MoveGroup, 'move_action')
+        self._client = self.node.ActionClient(self, MoveGroup, 'move_action') # need to check this
         if not self._client.wait_for_server(timeout_sec=10):
             raise RuntimeException("move_action action server not ready")
 
 
         # not sure if this is the best way to do this
-        self._subscriber = self.create_subscription(JointState, 'joint_states', self.subcriber_callback, 10)
+        self._subscriber = self.node.create_subscription(JointState, 'joint_states', self.subcriber_callback, 10)
 
         self.current_jointstates = JointState()
 
@@ -117,6 +117,8 @@ class MotionPlanner():
             goal_msg.request.joint_constraints[7].weight = weight
             
             # No need to set up the path constraints
+
+            # No need to set up the trajectories constraints
 
 
 
