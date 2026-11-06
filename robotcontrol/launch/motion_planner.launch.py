@@ -14,9 +14,9 @@ from moveit_configs_utils import MoveItConfigsBuilder
 def generate_launch_description():
     moveit_config = (
         MoveItConfigsBuilder(
-            robot_name="panda", package_name="moveit_resources_panda_moveit_config"
+            robot_name="fer", package_name="moveit_resources_fer_moveit_config"
         )
-        .robot_description(file_path="config/panda.urdf.xacro")
+        .robot_description(file_path="config/fer.urdf.xacro")
         .trajectory_execution(file_path="config/gripper_moveit_controllers.yaml")
         .moveit_cpp(
             file_path=get_package_share_directory("moveit2_tutorials")
@@ -61,7 +61,7 @@ def generate_launch_description():
         executable="static_transform_publisher",
         name="static_transform_publisher",
         output="log",
-        arguments=["--frame-id", "world", "--child-frame-id", "panda_link0"],
+        arguments=["--frame-id", "world", "--child-frame-id", "fer_link0"],
     )
 
     robot_state_publisher = Node(
@@ -73,7 +73,7 @@ def generate_launch_description():
     )
 
     ros2_controllers_path = os.path.join(
-        get_package_share_directory("moveit_resources_panda_moveit_config"),
+        get_package_share_directory("moveit_resources_fer_moveit_config"),
         "config",
         "ros2_controllers.yaml",
     )
@@ -89,8 +89,8 @@ def generate_launch_description():
 
     load_controllers = []
     for controller in [
-        "panda_arm_controller",
-        "panda_hand_controller",
+        "fer_arm_controller",
+        "fer_hand_controller",
         "joint_state_broadcaster",
     ]:
         load_controllers += [

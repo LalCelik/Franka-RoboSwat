@@ -10,9 +10,10 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        ('share/' + package_name + '/config', ['config/motion_planner.rviz'])
-        ('share/' + package_name + '/config', ['config/motion_planner.yaml'])
-        ('share/' + package_name + '/launch', ['launch/motion_planner.launch.py'])
+        ('share/' + package_name + '/config', ['config/motion_planner.rviz']),
+        ('share/' + package_name + '/config', ['config/motion_planner.yaml']),
+        ('share/' + package_name + '/launch', ['launch/motion_planner.launch.py']),
+        ('share/' + package_name + '/launch', ['launch/test.launch.py']),
     ],
     package_data={'': ['py.typed']},
     install_requires=['setuptools'],
@@ -28,8 +29,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'motion_planner = robotcontrol.motion_planner: main',
-            'pick = robotcontrol.Picker: main'
+            'pick = robotcontrol.pick:main'
         ],
     },
 )
