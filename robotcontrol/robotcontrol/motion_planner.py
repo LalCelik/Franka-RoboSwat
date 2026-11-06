@@ -2,188 +2,134 @@
 Class controlling the motion planning, part of the MotionPlanningInterface
 """
 
-
-
-# class MotionPlanner():
-#     """Controls path planning for a Franka robot arm"""
-
-#     def __init__(self, node):
-#         self.node = node
-#         pass
-
-#!/usr/bin/env python3
-"""
-A script to outline the fundamentals of the moveit_py motion planning API.
-"""
-
-import time
-
-# generic ros libraries
 import rclpy
-from rclpy.logging import get_logger
+from rclpy.node import Node
+from rclpy.action import ActionClient
+from moveit_msgs.action import MoveGroup
+from sensor_msgs.msg import JointState
+from moveit_msgs.msg import 
 
-# moveit python library
-from moveit.core.robot_state import RobotState
-from moveit.planning import (
-    MoveItPy,
-    MultiPipelinePlanRequestParameters,
-)
+class MotionPlanner():
+    def __init__(self):
+        
+        self.node = Node()
 
-
-def plan_and_execute(
-    robot,
-    planning_component,
-    logger,
-    single_plan_parameters=None,
-    multi_plan_parameters=None,
-    sleep_time=0.0,
-):
-    """Helper function to plan and execute a motion."""
-    # plan to goal
-    logger.info("Planning trajectory")
-    if multi_plan_parameters is not None:
-        plan_result = planning_component.plan(
-            multi_plan_parameters=multi_plan_parameters
-        )
-    elif single_plan_parameters is not None:
-        plan_result = planning_component.plan(
-            single_plan_parameters=single_plan_parameters
-        )
-    else:
-        plan_result = planning_component.plan()
-
-    # execute the plan
-    if plan_result:
-        logger.info("Executing plan")
-        robot_trajectory = plan_result.trajectory
-        robot.execute(robot_trajectory, controllers=[])
-    else:
-        logger.error("Planning failed")
-
-    time.sleep(sleep_time)
+        self._client = ActionClient(self, MoveGroup, 'move_action')
+        if not self._client.wait_for_server(timeout_sec=10):
+            raise RuntimeException("move_action action server not ready")
 
 
-def main():
+        # not sure if this is the best way to do this
+        self._subscriber = self.create_subscription(JointState, 'joint_states', self.subcriber_callback, 10)
 
-    ###################################################################
-    # MoveItPy Setup
-    ###################################################################
-    rclpy.init()
-    logger = get_logger("moveit_py.pose_goal")
+        self.current_jointstates = JointState()
 
-    # instantiate MoveItPy instance and get planning component
-    panda = MoveItPy(node_name="moveit_py")
-    panda_arm = panda.get_planning_component("panda_arm")
-    logger.info("MoveItPy instance created")
+        def subcriber_callback(self, msg):
+            self.current_jointstates = msg # may need to make these individual
 
-    ###########################################################################
-    # Plan 1 - set states with predefined string
-    ###########################################################################
+        def plan_config_to_config_path(self, goal_config, start_config = None):
+            #start config and goal_config on the JointState form
+            goal_msg = MoveGroup.Goal()
 
-    # set plan start state using predefined state
-    panda_arm.set_start_state(configuration_name="ready")
+            # Setting up the Working Parameters
+            goal_msg.request.workspace_parameters.header.stamp.sec = start_config.header.stamp.sec
+            goal_msg.request.workspace_parameters.header.stamp.nanosec = start_config.header.stamp.nanosec
+            goal_msg.request.workspace_parameters.header.frame_id = start_config.header.frame_id
 
-    # set pose goal using predefined state
-    panda_arm.set_goal_state(configuration_name="extended")
+            goal_msg.request.workspace_parameters.min_corner.x = -1.0
+            goal_msg.request.workspace_parameters.min_corner.y = -1.0
+            goal_msg.request.workspace_parameters.min_corner.z = -1.0
 
-    # plan to goal
-    plan_and_execute(panda, panda_arm, logger, sleep_time=3.0)
+            goal_msg.request.workspace_parameters.max_corner.x = 1.0
+            goal_msg.request.workspace_parameters.max_corner.y = 1.0
+            goal_msg.request.workspace_parameters.max_corner.z = 1.0
 
-    ###########################################################################
-    # Plan 2 - set goal state with RobotState object
-    ###########################################################################
+            if start_config is not None:
 
-    # instantiate a RobotState instance using the current robot model
-    robot_model = panda.get_robot_model()
-    robot_state = RobotState(robot_model)
+                # Setting Up the start_state, expecting start_config in the joint state type
+                goal_msg.request.start_state.joint_state.header.stamp.sec = start_config.header.stamp.sec
+                goal_msg.request.start_state.joint_state.header.stamp.nanosec = start_config.header.stamp.nanosec
+                goal_msg.request.start_state.joint_state.header.frame_id = start_config.header.frame_id
 
-    # randomize the robot state
-    robot_state.set_to_random_positions()
+                goal_msg.request.start_state.joint_state.name = start_config.name
+                goal_msg.request.start_state.joint_state.position = start_config.position
 
-    # set plan start state to current state
-    panda_arm.set_start_state_to_current_state()
+            else:
+                # Setting Up the start_state, expecting start_config in the joint state type
+                goal_msg.request.start_state.joint_state.header.stamp.sec = self.current_jointstates.header.stamp.sec
+                goal_msg.request.start_state.joint_state.header.stamp.nanosec = self.current_jointstates.header.stamp.nanosec
+                goal_msg.request.start_state.joint_state.header.frame_id = self.current_jointstates.header.frame_id
 
-    # set goal state to the initialized robot state
-    logger.info("Set goal state to the initialized robot state")
-    panda_arm.set_goal_state(robot_state=robot_state)
+                goal_msg.request.start_state.joint_state.name = self.current_jointstates.name
+                goal_msg.request.start_state.joint_state.position = self.current_jointstates.position
 
-    # plan to goal
-    plan_and_execute(panda, panda_arm, logger, sleep_time=3.0)
+            # Setting up the goal_contraints
+            tolerance = 0.0001
+            weight = 1.0
+            goal_msg.request.goal_contraints.name = ""
+            goal_msg.request.joint_constraints = JointContraints[7]    #not sure how to format this array, man i hate arrays in ros
+            goal_msg.request.joint_constraints[0].joint_name = goal_config.name[0]
+            goal_msg.request.joint_constraints[0].position = goal_config.position[0]
+            goal_msg.request.joint_constraints[0].tolerance_above = tolerance
+            goal_msg.request.joint_constraints[0].tolerance_below = tolerance
+            goal_msg.request.joint_constraints[0].weight = weight
 
-    ###########################################################################
-    # Plan 3 - set goal state with PoseStamped message
-    ###########################################################################
+            goal_msg.request.joint_constraints[1].joint_name = goal_config.position[1]
+            goal_msg.request.joint_constraints[1].position = goal_config.position[1]
+            goal_msg.request.joint_constraints[1].tolerance_above = tolerance
+            goal_msg.request.joint_constraints[1].tolerance_below = tolerance
+            goal_msg.request.joint_constraints[1].weight = weight
 
-    # set plan start state to current state
-    panda_arm.set_start_state_to_current_state()
+            goal_msg.request.joint_constraints[2].joint_name = goal_config.position[2]
+            goal_msg.request.joint_constraints[2].position = goal_config.position[2]
+            goal_msg.request.joint_constraints[2].tolerance_above = tolerance
+            goal_msg.request.joint_constraints[2].tolerance_below = tolerance
+            goal_msg.request.joint_constraints[2].weight = weight
 
-    # set pose goal with PoseStamped message
-    from geometry_msgs.msg import PoseStamped
+            goal_msg.request.joint_constraints[3].joint_name = goal_config.position[3]
+            goal_msg.request.joint_constraints[3].position = goal_config.position[3]
+            goal_msg.request.joint_constraints[3].tolerance_above = tolerance
+            goal_msg.request.joint_constraints[3].tolerance_below = tolerance
+            goal_msg.request.joint_constraints[3].weight = weight
 
-    pose_goal = PoseStamped()
-    pose_goal.header.frame_id = "panda_link0"
-    pose_goal.pose.orientation.w = 1.0
-    pose_goal.pose.position.x = 0.28
-    pose_goal.pose.position.y = -0.2
-    pose_goal.pose.position.z = 0.5
-    panda_arm.set_goal_state(pose_stamped_msg=pose_goal, pose_link="panda_link8")
+            goal_msg.request.joint_constraints[4].joint_name = goal_config.position[4]
+            goal_msg.request.joint_constraints[4].position = goal_config.position[4]
+            goal_msg.request.joint_constraints[4].tolerance_above = tolerance
+            goal_msg.request.joint_constraints[4].tolerance_below = tolerance
+            goal_msg.request.joint_constraints[4].weight = weight
 
-    # plan to goal
-    plan_and_execute(panda, panda_arm, logger, sleep_time=3.0)
+            goal_msg.request.joint_constraints[5].joint_name = goal_config.position[5]
+            goal_msg.request.joint_constraints[5].position = goal_config.position[5]
+            goal_msg.request.joint_constraints[5].tolerance_above = tolerance
+            goal_msg.request.joint_constraints[5].tolerance_below = tolerance
+            goal_msg.request.joint_constraints[5].weight = weight
 
-    ###########################################################################
-    # Plan 4 - set goal state with constraints
-    ###########################################################################
+            goal_msg.request.joint_constraints[6].joint_name = goal_config.position[6]
+            goal_msg.request.joint_constraints[6].position = goal_config.position[6]
+            goal_msg.request.joint_constraints[6].tolerance_above = tolerance
+            goal_msg.request.joint_constraints[6].tolerance_below = tolerance
+            goal_msg.request.joint_constraints[6].weight = weight
 
-    # set plan start state to current state
-    panda_arm.set_start_state_to_current_state()
-
-    # set constraints message
-    from moveit.core.kinematic_constraints import construct_joint_constraint
-
-    joint_values = {
-        "panda_joint1": -1.0,
-        "panda_joint2": 0.7,
-        "panda_joint3": 0.7,
-        "panda_joint4": -1.5,
-        "panda_joint5": -0.7,
-        "panda_joint6": 2.0,
-        "panda_joint7": 0.0,
-    }
-    robot_state.joint_positions = joint_values
-    joint_constraint = construct_joint_constraint(
-        robot_state=robot_state,
-        joint_model_group=panda.get_robot_model().get_joint_model_group("panda_arm"),
-    )
-    panda_arm.set_goal_state(motion_plan_constraints=[joint_constraint])
-
-    # plan to goal
-    plan_and_execute(panda, panda_arm, logger, sleep_time=3.0)
-
-    ###########################################################################
-    # Plan 5 - Planning with Multiple Pipelines simultaneously
-    ###########################################################################
-
-    # set plan start state to current state
-    panda_arm.set_start_state_to_current_state()
-
-    # set pose goal with PoseStamped message
-    panda_arm.set_goal_state(configuration_name="ready")
-
-    # initialise multi-pipeline plan request parameters
-    multi_pipeline_plan_request_params = MultiPipelinePlanRequestParameters(
-        panda, ["ompl_rrtc", "pilz_lin", "chomp_planner"]
-    )
-
-    # plan to goal
-    plan_and_execute(
-        panda,
-        panda_arm,
-        logger,
-        multi_plan_parameters=multi_pipeline_plan_request_params,
-        sleep_time=3.0,
-    )
+            goal_msg.request.joint_constraints[7].joint_name = goal_config.position[7]
+            goal_msg.request.joint_constraints[7].position = goal_config.position[7]
+            goal_msg.request.joint_constraints[7].tolerance_above = tolerance
+            goal_msg.request.joint_constraints[7].tolerance_below = tolerance
+            goal_msg.request.joint_constraints[7].weight = weight
+            
+            # No need to set up the path constraints
 
 
-if __name__ == "__main__":
-    main()
+
+
+
+
+
+            
+
+
+
+
+
+
+
+        
