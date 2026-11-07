@@ -12,7 +12,6 @@ setup(
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/config', ['config/motion_planner.rviz']),
         ('share/' + package_name + '/config', ['config/motion_planner.yaml']),
-        ('share/' + package_name + '/launch', ['launch/motion_planner.launch.py']),
         ('share/' + package_name + '/launch', ['launch/test.launch.py']),
     ],
     package_data={'': ['py.typed']},

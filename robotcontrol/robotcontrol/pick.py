@@ -11,6 +11,7 @@ PUBLISHERS:
   + 
 
 """
+from geometry_msgs.msg import Point, Quaternion
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
@@ -35,16 +36,27 @@ class Picker(Node):
         self.pick_srv = self.create_service(Empty, "pick", self.pick_callback, callback_group = self.callback_group)
 
         self.motion_planner = MotionPlanner(self)
+        self.joint_names = ["fer_joint1", "fer_joint2", "fer_joint3", "fer_joint4", "fer_joint5", "fer_joint6", "fer_joint7"]
+        self.link_names = ["fer_link0", "fer_link1", "fer_link2", "fer_link3", "fer_link4", "fer_link5", "fer_link6", "fer_link7", "fer_link8"]
         self.num_joints = 7    # TODO: Get dynamically
 
-    def pick_callback(self, request, response):
+    async def pick_callback(self, request, response):
         # pick up object
-        goal_config = JointState()
-        goal_config.header.stamp = self.get_clock().now().to_msg()
-        goal_config.name = ["fer_joint1", "fer_joint2", "fer_joint3", "fer_joint4", "fer_joint5", "fer_joint6", "fer_joint7"]
-        goal_config.position = [d2r(119), d2r(51), d2r(-112), d2r(-110), d2r(59), d2r(84), d2r(160) ]
+        # goal_config = JointState()
+        # goal_config.header.stamp = self.get_clock().now().to_msg()
+        # goal_config.name = self.joint_names
+        # goal_config.position = [d2r(119), d2r(51), d2r(-112), d2r(-110), d2r(59), d2r(84), d2r(160) ]
+        # self.motion_planner.plan_config_to_config_path(goal_config)
 
-        self.motion_planner.plan_config_to_config_path(goal_config)
+        position = Point()
+        position.x = 0.6
+        position.y = 0.0
+        position.z = 0.5
+        orientation = Quaternion()
+        self.get_logger().info(f'Position: {position}')
+        self.get_logger().info(f'Quarternion: {orientation}')
+        await self.motion_planner.plan_to_pose_path(orientation=orientation)
+        
         return response
 
 def main(args=None):
