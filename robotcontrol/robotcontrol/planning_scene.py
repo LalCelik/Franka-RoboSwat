@@ -1,11 +1,12 @@
-import rclpy
-from rclpy.node import Node
-from std_srvs.srv import Empty
-from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+# import rclpy
+# from rclpy.node import Node
+# from std_srvs.srv import Empty
+# from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from moveit_msgs.msg import CollisionObject
 from shape_msgs.msg import SolidPrimitive
 from moveit_msgs.srv import ApplyPlanningScene
-from moveit_msgs.msg import PlanningScene, AttachedCollisionObject, Pose
+from moveit_msgs.msg import PlanningScene as PlanningSceneMsg
+from moveit_msgs.msg import AttachedCollisionObject
 
 """
 SERVICE
@@ -48,11 +49,14 @@ scene.world.collision_objects has the list of collision objects that we added (u
 class PlanningScene():
     """Controls plan for scene"""
 
-    def __init__(self, node, robot_state):
+    #TODO callbackgroup 
+    #TODO aysnc -> funcs 
+
+    def __init__(self, node):
         self.node = node
-        self.robot_state = robot_state
-        self._collision_pub = self.node.create_publisher(CollisionObject, '/collision_object', 10)
-        self._applyscene = self.node.create_client(ApplyPlanningScene, '/apply_planning_scene', self.applyscene_callback)
+        # self.robot_state = robot_state
+        # self._collision_pub = self.node.create_publisher(CollisionObject, '/collision_object', 10)
+        self._applyscene_client = self.node.create_client(ApplyPlanningScene, '/apply_planning_scene')
         self.frame = 'world'
         self.collision_objs = {}
 
@@ -61,13 +65,13 @@ class PlanningScene():
         obj.id = name
         obj.header.frame_id = self.frame
         obj.operation = CollisionObject.ADD
-        obj.primitives = SolidPrimitive()
-        obj.primitives.type = SolidPrimitive().BOX
+        obj.primitive = SolidPrimitive()
+        obj.primitive.type = SolidPrimitive().BOX
         obj.primitives.dimensions = size
         obj.primitive_poses.append(pose)
-        obj.primitives.append(obj.primitives)
+        obj.primitives.append(obj.primitive)
 
-        scene = PlanningScene()
+        scene = PlanningSceneMsg()
         scene.is_diff = True # to make it different from other scene
 
         scene.world.collision_objects.append(obj)
@@ -75,9 +79,11 @@ class PlanningScene():
         request = ApplyPlanningScene.Request()
         request.scene = scene
 
-        future = self.scene_client.call_async(request)
+        future = self._applyscene_client.call_async(request)
 
         self.collision_objs[name] = obj
+
+        return future
 
     def remove_box(self, name):
         obj = CollisionObject()
@@ -85,16 +91,25 @@ class PlanningScene():
         obj.header.frame_id = self.frame
         obj.operation = CollisionObject.REMOVE
 
-        scene = PlanningScene()
+        scene = PlanningSceneMsg()
         scene.is_diff = True
         scene.world.collision_objects.append(obj)   
 
         request = ApplyPlanningScene.Request()
         request.scene = scene
 
-        future = self.scene_client.call_async(request)
+        self.collision_objs.pop(name, None)
+        future = self._applyscene_client.call_async(request)
+
+        return future
         
     def attach_box(self, name):
+
+        if name not in self.collision_objs:
+            self.node.get_logger().error(
+                f"Collision object {name} not found"
+            )
+            return None
 
         attached_obj = AttachedCollisionObject()
         attached_obj.object.id = name #AttachCollisionObject
@@ -105,17 +120,26 @@ class PlanningScene():
         attached_obj.link_name = "fer_hand"
         attached_obj.touch_links = ["fer_leftfinger", "fer_rightfinger", "fer_hand"]
 
-        scene = PlanningScene()
+        scene = PlanningSceneMsg()
         scene.is_diff = True
         scene.robot_state.attached_collision_objects.append(attached_obj)
 
         request = ApplyPlanningScene.Request()
         request.scene = scene
 
-        future = self.scene_client.call_async(request)
+        future = self._applyscene_client.call_async(request)
 
-    def applyscene_callback(self, request, response):
-        return self._client.call_async(request)
+        return future
+
+    def check_scene_update(self, future): # check if scene is updated for add and remove box
+        response = future.result()
+
+        if response.success:
+            self.node.get_logger().info("Planning scene updated!")
+        else:
+            self.node.get_logger().error("Planning scene update failed!")
+
+
 
 
 

@@ -1,0 +1,5 @@
+frame: fer_link0
+ee_link: fer_hand_tcp
+hand_link: fer_hand
+touch_links: [fer_hand, fer_leftfinger, fer_rightfinger]
+# arm_group: 
