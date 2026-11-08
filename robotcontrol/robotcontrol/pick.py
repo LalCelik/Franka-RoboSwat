@@ -11,7 +11,7 @@ PUBLISHERS:
   + 
 
 """
-from geometry_msgs.msg import Point, Quaternion
+from geometry_msgs.msg import Point, Quaternion, Pose
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
@@ -48,15 +48,36 @@ class Picker(Node):
         # goal_config.position = [d2r(119), d2r(51), d2r(-112), d2r(-110), d2r(59), d2r(84), d2r(160) ]
         # self.motion_planner.plan_config_to_config_path(goal_config)
 
-        position = Point()
-        position.x = 0.6
-        position.y = 0.0
-        position.z = 0.5
-        orientation = Quaternion()
-        self.get_logger().info(f'Position: {position}')
-        self.get_logger().info(f'Quarternion: {orientation}')
-        await self.motion_planner.plan_to_pose_path(orientation=orientation)
-        
+        # position = Point()
+        # position.x = 0.6
+        # position.y = 0.0
+        # position.z = 0.5
+        # orientation = Quaternion()
+        # self.get_logger().info(f'Position: {position}')
+        # self.get_logger().info(f'Quarternion: {orientation}')
+        # await self.motion_planner.plan_to_pose_path(orientation=orientation)
+        start = Pose()
+        start.position = Point()
+        start.position.x = 0.6
+        start.position.y = 0.0
+        start.position.z = 0.5
+        start.orientation = Quaternion()
+        start.orientation.x = 0.0
+        start.orientation.y = 0.0
+        start.orientation.z = 0.0
+        start.orientation.w = 1.0
+
+        goal = Pose()
+        goal.position = Point()
+        goal.position.x = 0.0
+        goal.position.y = 0.6
+        goal.position.z = 0.4
+        goal.orientation = Quaternion()
+        goal.orientation.x = 0.0
+        goal.orientation.y = 0.0
+        goal.orientation.z = 0.0
+        goal.orientation.w = 1.0
+        await self.motion_planner.plan_cartesian_path(start, goal)
         return response
 
 def main(args=None):

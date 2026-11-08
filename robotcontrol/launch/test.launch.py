@@ -12,10 +12,11 @@ def generate_launch_description():
              executable="rviz2",
              output="log",
              arguments=["-d", PathJoinSubstitution([FindPackageShare("franka_fer_moveit_config"), "config", "moveit.rviz"])],
-             parameters = [ moveit_config.planning_pipelines, moveit_config.robot_description_kinematics],
+             parameters = [moveit_config.planning_pipelines, moveit_config.robot_description_kinematics],
             #  remappings = [("/move_action", "/viz/move_action")]
              ),
         Node(package="robotcontrol",
-             executable="pick"
+             executable="pick",
+             parameters = [moveit_config.robot_description_semantic]
              )
         ])

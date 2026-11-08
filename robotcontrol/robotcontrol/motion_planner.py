@@ -7,37 +7,48 @@ import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.node import Node
 from rclpy.action import ActionClient
-from moveit_msgs.action import MoveGroup
+from moveit_msgs.action import MoveGroup, ExecuteTrajectory
 from sensor_msgs.msg import JointState
 from moveit_msgs.msg import JointConstraint, PlanningOptions, Constraints, RobotState
-from moveit_msgs.srv import GetPositionIK, GetPositionFK
+from moveit_msgs.srv import GetPositionIK, GetPositionFK, GetCartesianPath
 from moveit_msgs.msg import PositionIKRequest
 
 # TODO: Don't forget gripper
 # Gripper open: 0.035 | 0.035 for both fingers
 # Gripper close: 0.0 | 0.0 for both fingers
 
+# TODO: Should we execute right away? Or just plan and save trajectory?
+
+# TODO: Use IK and FK from RobotState class instead of directly from the clients
+
+# TODO: Error hanlding  for action clients and service calls
+
 class MotionPlanner():
     def __init__(self, node):
         self.node = node
+
+        self.declare_parameter('robot_description_semantic')
+        self.srdf_params = self.get_parameter('robot_description_semantic').value
  
-        self.node.action_client = ActionClient(self.node, MoveGroup, 'move_action')
-        self._client = self.node.action_client
-        # self._client = self.node.ActionClient(self, MoveGroup, 'move_action') # TODO need to check this
-        if not self._client.wait_for_server(timeout_sec=10):
+        self.node.moveGroup_action_client = ActionClient(self.node, MoveGroup, 'move_action')
+        self.node.executeTrajectory_action_client = ActionClient(self.node, ExecuteTrajectory, '/execute_trajectory')
+        if not self.node.moveGroup_action_client.wait_for_server(timeout_sec=10):
             raise RuntimeError("move_action action server not ready")
+        if not self.node.executeTrajectory_action_client.wait_for_server(timeout_sec=10):
+            raise RuntimeError("execute_trajectory action server not ready")
 
         # TODO: Get IK and FK from RobotState class instead?
         self.cb_group = MutuallyExclusiveCallbackGroup()
         self.ik_client = self.node.create_client(GetPositionIK, 'compute_ik', callback_group=self.cb_group)
         self.fk_client = self.node.create_client(GetPositionFK, 'compute_fk', callback_group=self.cb_group)
+        self.cart_client = self.node.create_client(GetCartesianPath, 'compute_cartesian_path', callback_group=self.cb_group)
 
 
         # TODO not sure if this is the best way to do this
         self._subscriber = self.node.create_subscription(JointState, 'joint_states', self.subscriber_callback, 10)
 
         self.current_jointstates = JointState()
-        self.num_joints = 7                     # TODO need to get  this dynamically
+        self.num_joints = 7                     # TODO need to get  this dynamically?
         self.joint_tol = 0.0001                 # TODO what to put here?
         self.joint_weight = 1.0                 # TODO what to put here?
 
@@ -109,9 +120,9 @@ class MotionPlanner():
         goal_msg.request.max_velocity_scaling_factor=0.1
         goal_msg.request.max_acceleration_scaling_factor=0.1
 
-        self._client.wait_for_server()
+        self.node.moveGroup_action_client.wait_for_server()
 
-        self._future = self._client.send_goal_async(goal_msg)
+        self._future = self.node.moveGroup_action_client.send_goal_async(goal_msg)
 
         return self._future
             
@@ -187,8 +198,57 @@ class MotionPlanner():
         # Use plan_config_to_config_path
         self.plan_config_to_config_path(goal_config, start_config=start_config)
 
+    async def plan_cartesian_path(self, start_pose, goal_pose):
+        """
+        Plan a Cartesian path from start_pose to goal_pose
 
+        Args:
+            start_pose (Pose): The starting pose of the end-effector
+            goal_pose (Pose): The desired goal pose of the end-effector
+        """
+        pass
+        # Use IK to get the start state for the Cartesian path
+        # TODO: Replace this with RobotState
+        stamp = self.node.get_clock().now().to_msg()
+        start_request = GetPositionIK.Request()
+        start_msg = start_request.ik_request
+        start_msg.group_name = 'fer_arm'
 
+        # Seed IK with starting config
+        seed = JointState()
+        seed.header.stamp = stamp
+        seed.name = self.node.joint_names
+        # seed.position = start_joint_positions     # TODO what to use for Cartesian path start state
+        seed_state = RobotState()
+        seed_state.joint_state = seed
+        start_msg.robot_state = seed_state
+        
+        # start_msg.ik_link_name = 'fer_link8'
+
+        start_msg.pose_stamped.header.stamp = stamp
+        start_msg.pose_stamped.pose.position = start_pose.position
+        start_msg.pose_stamped.pose.orientation = start_pose.orientation
+
+        future_response = await self.ik_client.call_async(start_request)
+        start_config = future_response.solution.joint_state
+
+        # Use the Cartesian path service to plan the path
+        request = GetCartesianPath.Request()
+        request.header.frame_id = 'base'
+        request.start_state = start_config
+        request.waypoints = [goal_pose]
+        future_response = await self.cart_client.call_async(request)
+
+        self.execute_trajectory(future_response.solution)
+
+    
+        
+    async def execute_trajectory(self, trajectory):
+        goal = ExecuteTrajectory.Goal()
+        goal.trajectory = trajectory
+        future = self.node.executeTrajectory_action_client.send_goal_async(goal)
+        return future
+        
 
 
 
@@ -196,9 +256,3 @@ class MotionPlanner():
             
 
 
-
-
-
-
-
-        
