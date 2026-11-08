@@ -23,12 +23,16 @@ from moveit_msgs.msg import PositionIKRequest
 
 # TODO: Error hanlding  for action clients and service calls
 
+# TODO: In cartesian path planning
+    #if at start position: plan one path
+    #if not at start position: plan path to start position, then plan path to goal position
+
 class MotionPlanner():
     def __init__(self, node):
         self.node = node
 
-        self.declare_parameter('robot_description_semantic')
-        self.srdf_params = self.get_parameter('robot_description_semantic').value
+        # self.declare_parameter('robot_description_semantic')
+        # self.srdf_params = self.get_parameter('robot_description_semantic').value
  
         self.node.moveGroup_action_client = ActionClient(self.node, MoveGroup, 'move_action')
         self.node.executeTrajectory_action_client = ActionClient(self.node, ExecuteTrajectory, '/execute_trajectory')
@@ -51,6 +55,9 @@ class MotionPlanner():
         self.num_joints = 7                     # TODO need to get  this dynamically?
         self.joint_tol = 0.0001                 # TODO what to put here?
         self.joint_weight = 1.0                 # TODO what to put here?
+
+        # Avg traj time = 3 sec -> control freq = 1000 Hz -> 1 tick / ms -> 2m bound box / 3000 total ticks = 0.66e-3 m/tick
+        self.cart_max_step_size = 0.66e-3
 
     def subscriber_callback(self, msg):
         self.current_jointstates = msg # TODO may need to make these individual
@@ -215,13 +222,13 @@ class MotionPlanner():
         start_msg.group_name = 'fer_arm'
 
         # Seed IK with starting config
-        seed = JointState()
-        seed.header.stamp = stamp
-        seed.name = self.node.joint_names
-        # seed.position = start_joint_positions     # TODO what to use for Cartesian path start state
-        seed_state = RobotState()
-        seed_state.joint_state = seed
-        start_msg.robot_state = seed_state
+        # seed = JointState()
+        # seed.header.stamp = stamp
+        # seed.name = self.node.joint_names
+        # # seed.position = start_joint_positions     # TODO what to use for Cartesian path start state
+        # seed_state = RobotState()
+        # seed_state.joint_state = seed
+        # start_msg.robot_state = seed_state
         
         # start_msg.ik_link_name = 'fer_link8'
 
@@ -235,18 +242,30 @@ class MotionPlanner():
         # Use the Cartesian path service to plan the path
         request = GetCartesianPath.Request()
         request.header.frame_id = 'base'
-        request.start_state = start_config
+        request.group_name = 'fer_arm'
+        request.start_state.joint_state = start_config
         request.waypoints = [goal_pose]
+        request.max_step = self.cart_max_step_size
+        request.max_cartesian_speed = 1e-2
         future_response = await self.cart_client.call_async(request)
 
-        self.execute_trajectory(future_response.solution)
+        future_exec = await self.execute_trajectory(future_response.solution)
+        result = (await future_exec.get_result_async()).result
+        self.node.get_logger().info(f'Future done?..{result}\n')
+        # response = future_exec.result()
+        # result = response.result
+        # self.node.get_logger().info(f'Executing trajectory...{result.error_code.val}\n')
 
     
         
     async def execute_trajectory(self, trajectory):
         goal = ExecuteTrajectory.Goal()
         goal.trajectory = trajectory
-        future = self.node.executeTrajectory_action_client.send_goal_async(goal)
+        future = await self.node.executeTrajectory_action_client.send_goal_async(goal)
+        # self.node.get_logger().info(f'Future done?..{future.done()}\n')
+        # response = future.result()
+        # result = response.result
+        # self.node.get_logger().info(f'Executing trajectory...{result.error_code.val}\n')
         return future
         
 

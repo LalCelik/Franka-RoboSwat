@@ -48,14 +48,15 @@ class Picker(Node):
         # goal_config.position = [d2r(119), d2r(51), d2r(-112), d2r(-110), d2r(59), d2r(84), d2r(160) ]
         # self.motion_planner.plan_config_to_config_path(goal_config)
 
-        # position = Point()
-        # position.x = 0.6
-        # position.y = 0.0
-        # position.z = 0.5
-        # orientation = Quaternion()
-        # self.get_logger().info(f'Position: {position}')
-        # self.get_logger().info(f'Quarternion: {orientation}')
-        # await self.motion_planner.plan_to_pose_path(orientation=orientation)
+        position = Point()
+        position.x = 0.6
+        position.y = 0.0
+        position.z = 0.5
+        orientation = Quaternion()
+        self.get_logger().info(f'Position: {position}')
+        self.get_logger().info(f'Quarternion: {orientation}')
+        await self.motion_planner.plan_to_pose_path(position=position, orientation=orientation)
+        
         start = Pose()
         start.position = Point()
         start.position.x = 0.6
