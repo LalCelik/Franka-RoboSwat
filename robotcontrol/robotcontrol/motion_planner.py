@@ -29,6 +29,8 @@ from moveit_msgs.msg import PositionIKRequest
 
 # TODO: Where to put the named configurations? Should we put in yaml or hard code or something else?
 
+# TODO: Lal and danish ran into same issue where the robot plans but can't execute because start_pose is too far from current pose
+
 # Questions for Matt:
     # 1. Should we always plan to the start position before planning a cartesian path?
     # 2. What is the recommended way to handle named configurations? SRDF, YAML or hard code?
