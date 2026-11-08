@@ -1,0 +1,28 @@
+/**:
+  ros__parameters:
+    ready:
+      group_name: "fer_arm"
+      joint1_val: 0.0
+      joint2_val: -0.7853981633974483
+      joint3_val: 0.0
+      joint4_val: -2.356194490192345
+      joint5_val: 0.0
+      joint6_val: 1.5707963267948966
+      joint7_val: 0.7853981633974483
+    extended:
+      group_name: "fer_arm"
+      joint1_val: 0.0
+      joint2_val: 0.0
+      joint3_val: 0.0
+      joint4_val: -0.1
+      joint5_val: 0.0
+      joint6_val: 1.5707963267948966
+      joint7_val: 0.7853981633974483
+    open:
+      group_name: "hand"
+      joint1_val: 0.035
+      joint2_val: 0.035
+    close:
+      group_name: "hand"
+      joint1_val: 0.0
+      joint2_val: 0.0

@@ -6,12 +6,14 @@ from geometry_msgs.msg import Point, PoseStamped, Quaternion
 import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.node import Node
+import rclpy.parameter
 from rclpy.action import ActionClient
 from moveit_msgs.action import MoveGroup, ExecuteTrajectory
 from sensor_msgs.msg import JointState
 from moveit_msgs.msg import JointConstraint, PlanningOptions, Constraints, RobotState
 from moveit_msgs.srv import GetPositionIK, GetPositionFK, GetCartesianPath
 from moveit_msgs.msg import PositionIKRequest
+import xml.etree.ElementTree as ET
 
 # TODO: Don't forget gripper
 # Gripper open: 0.035 | 0.035 for both fingers
@@ -27,8 +29,37 @@ class MotionPlanner():
     def __init__(self, node):
         self.node = node
 
-        self.declare_parameter('robot_description_semantic')
-        self.srdf_params = self.get_parameter('robot_description_semantic').value
+        self.node.declare_parameter('robot_description_semantic', "" )
+        self.srdf_params = self.node.get_parameter('robot_description_semantic').value
+
+        self.ready = {
+            "joint1_val": 0.0,
+            "joint2_val": -0.7853981633974483,
+            "joint3_val": 0.0,
+            "joint4_val": -2.356194490192345,
+            "joint5_val": 0.0,
+            "joint6_val": 1.5707963267948966,
+            "joint7_val": 0.7853981633974483
+        }
+
+        self.extended = {
+            "joint1_val": 0.0,
+            "joint2_val": 0.0,
+            "joint3_val": 0.0,
+            "joint4_val": -0.1,
+            "joint5_val": 0.0,
+            "joint6_val": 1.5707963267948966,
+            "joint7_val": 0.7853981633974483
+        }
+
+        # self.node.declare_parameter('ready', "")
+        # self.ready_config = self.node.get_parameter('ready').value
+        # self.node.declare_parameter('extended', "")
+        # self.extended_config = self.node.get_parameter('extended').value
+        # self.node.declare_parameter('open', "")
+        # self.extended_config = self.node.get_parameter('open').value
+        # self.node.declare_parameter('close', "")
+        # self.extended_config = self.node.get_parameter('close').value
  
         self.node.moveGroup_action_client = ActionClient(self.node, MoveGroup, 'move_action')
         self.node.executeTrajectory_action_client = ActionClient(self.node, ExecuteTrajectory, '/execute_trajectory')
@@ -59,7 +90,7 @@ class MotionPlanner():
         """Unload the starting configuration, or use current joint states if not given"""
         if start_config is not None:
             stamp_sec = start_config.header.stamp.sec
-            stamp_nanosec = start_config.header.stamp_nanosec
+            stamp_nanosec = start_config.header.stamp.nanosec
             frame_id = start_config.header.frame_id
             name = start_config.name
             position = start_config.position
@@ -241,7 +272,97 @@ class MotionPlanner():
 
         self.execute_trajectory(future_response.solution)
 
-    
+    async def plan_path_config(self, start_pose, named_config):
+        # self.srdf_params
+        # xml = ET.fromstring(self.srdf_params)
+        # for val in xml:
+        #     self.node.get_logger().info(f'{val.tag} {val.attrib}')
+        # self.node.get_logger().info(f'{xml[0].text}')
+        
+        #extended_config or ready_config
+
+        # TODO change the 
+        
+        start_ik_request = GetPositionIK.Request()
+        start_msg = start_ik_request.ik_request
+
+        seed = JointState()
+
+        if(named_config == "ready" or named_config == "extende"):
+            start_msg.group_name = 'fer_arm'
+            seed.name = self.node.joint_names
+        else:
+            start_msg.group_name = 'hand'
+            seed.name = ["fer_finger_joint1", "fer_finger_joint2"]
+
+        # Seed IK with starting config
+        stamp = self.node.get_clock().now().to_msg()
+        seed.header.stamp = stamp
+        # seed.position = start_joint_positions
+        seed_state = RobotState()
+        seed_state.joint_state = seed
+        start_msg.robot_state = seed_state
+        
+        # goal_msg.ik_link_name = 'fer_link8'
+
+        start_msg.pose_stamped.header.stamp = stamp
+        start_msg.pose_stamped.pose.position = start_pose.position
+        start_msg.pose_stamped.pose.orientation = start_pose.orientation
+
+        future_response = await self.ik_client.call_async(start_ik_request)
+        start_config = future_response.solution.joint_state
+
+        if(named_config == 'ready'):
+            ready_config = JointState()
+            ready_config.header.stamp = stamp
+            ready_config.header.frame_id = 'base'
+            ready_config.name = self.node.joint_names
+            ready_config.position = [self.ready["joint1_val"], 
+                                     self.ready["joint2_val"],
+                                     self.ready["joint3_val"],
+                                     self.ready["joint4_val"],
+                                     self.ready["joint5_val"],
+                                     self.ready["joint6_val"],
+                                     self.ready["joint7_val"]]
+            await self.plan_config_to_config_path(ready_config, start_config)
+        elif(named_config == 'extended'):
+            extended_config = JointState()
+            extended_config.header.stamp = stamp
+            extended_config.header.frame_id = 'base'
+            extended_config.name = self.node.joint_names
+            extended_config.position = [self.extended["joint1_val"], 
+                                     self.extended["joint2_val"],
+                                     self.extended["joint3_val"],
+                                     self.extended["joint4_val"],
+                                     self.extended["joint5_val"],
+                                     self.extended["joint6_val"],
+                                     self.extended["joint7_val"]]
+            await self.plan_config_to_config_path(extended_config, start_config)
+        # elif(named_config == 'open'):
+        #     self.plan_config_to_config_path(self.open_config, start_config)
+        # elif(named_config == 'open'):
+        #     self.plan_config_to_config_path(self.close_config, start_config)
+
+    # def get_start_config_from_pose(self, start_pose):
+    #     # Seed IK with starting config
+    #     seed = JointState()
+    #     stamp = start_pose.header.stamp
+    #     seed.header.stamp = stamp
+    #     seed.name = self.node.joint_names
+    #     # seed.position = start_joint_positions
+    #     seed_state = RobotState()
+    #     seed_state.joint_state = seed
+    #     start_msg.robot_state = seed_state
+        
+    #     # goal_msg.ik_link_name = 'fer_link8'
+
+    #     start_msg.pose_stamped.header.stamp = stamp
+    #     start_msg.pose_stamped.pose.position = start_pose.pose.position
+    #     start_msg.pose_stamped.pose.orientation = start_pose.pose.orientation
+
+    #     future_response = await self.ik_client.call_async(start_ik_request)
+    #     start_config = future_response.solution.joint_state
+        
         
     async def execute_trajectory(self, trajectory):
         goal = ExecuteTrajectory.Goal()
