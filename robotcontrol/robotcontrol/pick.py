@@ -46,7 +46,8 @@ class Picker(Node):
         # goal_config.header.stamp = self.get_clock().now().to_msg()
         # goal_config.name = self.joint_names
         # goal_config.position = [d2r(119), d2r(51), d2r(-112), d2r(-110), d2r(59), d2r(84), d2r(160) ]
-        # self.motion_planner.plan_config_to_config_path(goal_config)
+        # plan = await self.motion_planner.plan_config_to_config_path(goal_config)
+        # future = await self.motion_planner.execute_trajectory(plan)
 
         position = Point()
         position.x = 0.6
@@ -55,8 +56,9 @@ class Picker(Node):
         orientation = Quaternion()
         self.get_logger().info(f'Position: {position}')
         self.get_logger().info(f'Quarternion: {orientation}')
-        await self.motion_planner.plan_to_pose_path(position=position, orientation=orientation)
-        
+        plan_1 = await self.motion_planner.plan_to_pose_path(position=position, orientation=orientation)
+        future_1 = await self.motion_planner.execute_trajectory(plan_1)
+
         start = Pose()
         start.position = Point()
         start.position.x = 0.6
@@ -78,7 +80,8 @@ class Picker(Node):
         goal.orientation.y = 0.0
         goal.orientation.z = 0.0
         goal.orientation.w = 1.0
-        await self.motion_planner.plan_cartesian_path(start, goal)
+        plan_2 = await self.motion_planner.plan_cartesian_path(start, goal)
+        future_2 = await self.motion_planner.execute_trajectory(plan_2)
         return response
 
 def main(args=None):

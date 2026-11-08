@@ -27,6 +27,14 @@ from moveit_msgs.msg import PositionIKRequest
     #if at start position: plan one path
     #if not at start position: plan path to start position, then plan path to goal position
 
+# TODO: Where to put the named configurations? Should we put in yaml or hard code or something else?
+
+# Questions for Matt:
+    # 1. Should we always plan to the start position before planning a cartesian path?
+    # 2. What is the recommended way to handle named configurations? SRDF, YAML or hard code?
+    # 3. How to handle gripper states within the motion planning interface?
+    # 4. How to set max cartesian step size and speed?
+
 class MotionPlanner():
     def __init__(self, node):
         self.node = node
@@ -58,6 +66,7 @@ class MotionPlanner():
 
         # Avg traj time = 3 sec -> control freq = 1000 Hz -> 1 tick / ms -> 2m bound box / 3000 total ticks = 0.66e-3 m/tick
         self.cart_max_step_size = 0.66e-3
+        self.max_cartesian_speed = 1e-2  # TODO: What to put here?
 
     def subscriber_callback(self, msg):
         self.current_jointstates = msg # TODO may need to make these individual
@@ -79,7 +88,7 @@ class MotionPlanner():
 
         return stamp_sec, stamp_nanosec, frame_id, name, position
 
-    def plan_config_to_config_path(self, goal_config, start_config = None):
+    async def plan_config_to_config_path(self, goal_config, start_config = None):
         """Plan and execute a path from any starting joint config to any goal joint config"""
         #start config and goal_config on the JointState form
         goal_msg = MoveGroup.Goal()
@@ -87,6 +96,7 @@ class MotionPlanner():
         # Setting up the Working Parameters
         goal_msg.request.workspace_parameters.header.stamp = self.node.get_clock().now().to_msg()
         goal_msg.request.workspace_parameters.header.frame_id = 'base'
+        goal_msg.planning_options.plan_only = True
 
         goal_msg.request.workspace_parameters.min_corner.x = -1.0
         goal_msg.request.workspace_parameters.min_corner.y = -1.0
@@ -129,9 +139,11 @@ class MotionPlanner():
 
         self.node.moveGroup_action_client.wait_for_server()
 
-        self._future = self.node.moveGroup_action_client.send_goal_async(goal_msg)
+        self._future = await self.node.moveGroup_action_client.send_goal_async(goal_msg)
+        result = (await self._future.get_result_async()).result
+        # self.node.get_logger().info(f'Motion planning result: {result.planned_trajectory}')
 
-        return self._future
+        return result.planned_trajectory
             
     async def plan_to_pose_path(self, position=None, orientation=None, start_config=None):
         """
@@ -203,7 +215,8 @@ class MotionPlanner():
         # goal_config = ik_response.solution.joint_state
 
         # Use plan_config_to_config_path
-        self.plan_config_to_config_path(goal_config, start_config=start_config)
+        planned_trajectory = await self.plan_config_to_config_path(goal_config, start_config=start_config)
+        return planned_trajectory
 
     async def plan_cartesian_path(self, start_pose, goal_pose):
         """
@@ -246,8 +259,9 @@ class MotionPlanner():
         request.start_state.joint_state = start_config
         request.waypoints = [goal_pose]
         request.max_step = self.cart_max_step_size
-        request.max_cartesian_speed = 1e-2
+        request.max_cartesian_speed = self.max_cartesian_speed
         future_response = await self.cart_client.call_async(request)
+        return future_response.solution
 
         future_exec = await self.execute_trajectory(future_response.solution)
         result = (await future_exec.get_result_async()).result
