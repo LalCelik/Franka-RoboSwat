@@ -2,35 +2,134 @@
 Make the robot pick up an object.
 
 Parameters:
-  + 
+  +
 
 SERVICES:
   + pick (Empty): Run the object pick-up movement sequence
 
 PUBLISHERS:
-  + 
+  +
 
 """
+
+from geometry_msgs.msg import Point, Quaternion, Pose
 import rclpy
-from rclpt.executors import ExternalShutdownException
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_srvs.srv import Empty
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+from sensor_msgs.msg import JointState
+
+from robotcontrol.motion_planner import MotionPlanner
+from robotcontrol.planning_scene import PlanningScene
+
+
+def d2r(deg):
+    """Convert degrees to radians."""
+    import math
+
+    return deg * math.pi / 180.0
 
 
 class Picker(Node):
 
     def __init__(self):
-        super().__init__('picker')
+        super().__init__("picker")
         # TODO
         # self.MotionPlanningInterface
         self.callback_group = MutuallyExclusiveCallbackGroup()
-        self.pick_srv = self.create_service(Empty, "pick", self.pick_callback, callback_group = self.callback_group)
-    
+        self.pick_srv = self.create_service(
+            Empty, "pick", self.pick_callback, callback_group=self.callback_group
+        )
 
-    def pick_callback():
+        self.motion_planner = MotionPlanner(self)
+        self.planningscene = PlanningScene(self)
+        self.joint_names = [
+            "fer_joint1",
+            "fer_joint2",
+            "fer_joint3",
+            "fer_joint4",
+            "fer_joint5",
+            "fer_joint6",
+            "fer_joint7",
+        ]
+        self.link_names = [
+            "fer_link0",
+            "fer_link1",
+            "fer_link2",
+            "fer_link3",
+            "fer_link4",
+            "fer_link5",
+            "fer_link6",
+            "fer_link7",
+            "fer_link8",
+        ]
+        self.num_joints = 7  # TODO: Get dynamically
+
+    async def pick_callback(self, request, response):
         # pick up object
-        raise NotImplementedError("Not implemented fool")
+        # goal_config = JointState()
+        # goal_config.header.stamp = self.get_clock().now().to_msg()
+        # goal_config.name = self.joint_names
+        # goal_config.position = [d2r(119), d2r(51), d2r(-112), d2r(-110), d2r(59), d2r(84), d2r(160) ]
+        # plan = await self.motion_planner.plan_config_to_config_path(goal_config)
+        # future = await self.motion_planner.execute_trajectory(plan)
+
+        # position = Point()
+        # position.x = 0.6
+        # position.y = 0.0
+        # position.z = 0.5
+        # orientation = Quaternion()
+        # self.get_logger().info(f"Position: {position}")
+        # self.get_logger().info(f"Quarternion: {orientation}")
+        # plan_1 = await self.motion_planner.plan_to_pose_path(
+        #     position=position, orientation=orientation
+        # )
+        # future_1 = await self.motion_planner.execute_trajectory(plan_1)
+
+        # start = Pose()
+        # start.position = Point()
+        # start.position.x = 0.6
+        # start.position.y = 0.0
+        # start.position.z = 0.5
+        # start.orientation = Quaternion()
+        # start.orientation.x = 0.0
+        # start.orientation.y = 0.0
+        # start.orientation.z = 0.0
+        # start.orientation.w = 1.0
+
+        # goal = Pose()
+        # goal.position = Point()
+        # goal.position.x = 0.0
+        # goal.position.y = 0.6
+        # goal.position.z = 0.4
+        # goal.orientation = Quaternion()
+        # goal.orientation.x = 0.0
+        # goal.orientation.y = 0.0
+        # goal.orientation.z = 0.0
+        # goal.orientation.w = 1.0
+        # plan_2 = await self.motion_planner.plan_cartesian_path(start, goal)
+        # future_2 = await self.motion_planner.execute_trajectory(plan_2)
+        pose = Pose()
+        pose.position.x = 0.5
+        pose.position.y = 0.0
+        pose.position.z = 0.5
+        pose.orientation.x = 0.0
+        pose.orientation.y = 0.0
+        pose.orientation.z = 0.0
+        pose.orientation.w = 1.0
+
+        planning_sceneADD = await self.planningscene.add_box("box", [0.1, 0.1, 0.1], pose)
+        await self.planningscene.add_box("box1", [0.3, 0.3, 0.3], pose)
+        
+        # planning_sceneREMOVE = await self.planningscene.remove_box("box")
+        attach_box = await self.planningscene.attach_box("box")
+        await self.planningscene.attach_box("box1")
+        detach_box = await self.planningscene.detach_box("box")
+        self.get_logger().info(f"detach_box: {detach_box}")
+
+        return response
+
 
 def main(args=None):
     rclpy.init(args=args)
@@ -43,5 +142,6 @@ def main(args=None):
         node.destroy_node()
         rclpy.try_shutdown()
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()

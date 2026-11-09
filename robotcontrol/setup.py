@@ -11,8 +11,7 @@ setup(
         ("share/" + package_name, ["package.xml"]),
         ("share/" + package_name + "/config", ["config/motion_planner.rviz"]),
         ("share/" + package_name + "/config", ["config/motion_planner.yaml"]),
-        ("share/" + package_name + "/config", ["config/robot_control.yaml"]),
-        ("share/" + package_name + "/launch", ["launch/motion_planner.launch.py"]),
+        ("share/" + package_name + "/launch", ["launch/test.launch.py"]),
     ],
     package_data={"": ["py.typed"]},
     install_requires=["setuptools"],
@@ -27,9 +26,6 @@ setup(
         ],
     },
     entry_points={
-        "console_scripts": [
-            "motion_planner = robotcontrol.motion_planner: main",
-            "pick = robotcontrol.Picker: main",
-        ],
+        "console_scripts": ["pick = robotcontrol.pick:main"],
     },
 )
