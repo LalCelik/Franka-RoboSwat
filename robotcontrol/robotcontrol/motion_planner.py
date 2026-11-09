@@ -1,17 +1,19 @@
 """
 Class controlling the motion planning, part of the MotionPlanningInterface
+
+ACTION CLIENTS:
+  + move_action (MoveGroup): Action client for planning robot motion.
+  + execute_trajectory (ExecuteTrajectory): Action client for executing planned trajectories.
 """
 
-from geometry_msgs.msg import Point, PoseStamped, Quaternion
+from geometry_msgs.msg import Point, Quaternion
 import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
-from rclpy.node import Node
 from rclpy.action import ActionClient
 from moveit_msgs.action import MoveGroup, ExecuteTrajectory
 from sensor_msgs.msg import JointState
-from moveit_msgs.msg import JointConstraint, PlanningOptions, Constraints, RobotState
+from moveit_msgs.msg import JointConstraint, Constraints, RobotState
 from moveit_msgs.srv import GetPositionIK, GetPositionFK, GetCartesianPath
-from moveit_msgs.msg import PositionIKRequest
 
 # TODO: Don't forget gripper
 # Gripper open: 0.035 | 0.035 for both fingers
@@ -38,6 +40,13 @@ from moveit_msgs.msg import PositionIKRequest
     # 4. How to set max cartesian step size and speed? These don't realy matter...
 
 class MotionPlanner():
+    """
+    Class for controlling the motion planning of the robot.
+
+    Attributes:
+        node (rclpy.node.Node): The ROS2 node used for communication with action servers and service clients.
+    """
+
     def __init__(self, node):
         self.node = node
 
@@ -68,10 +77,10 @@ class MotionPlanner():
 
         # Avg traj time = 3 sec -> control freq = 1000 Hz -> 1 tick / ms -> 2m bound box / 3000 total ticks = 0.66e-3 m/tick
         self.cart_max_step_size = 0.66e-3
-        self.max_cartesian_speed = 1e-2  # TODO: What to put here?
+        self.max_cartesian_speed = 1e-2  # TODO: What to put here? Matt said it doesn't matter...
 
     def subscriber_callback(self, msg):
-        self.current_jointstates = msg # TODO may need to make these individual
+        self.current_jointstates = msg # TODO Use RobotState for this
 
     def get_start_config(self, start_config):
         """Unload the starting configuration, or use current joint states if not given"""
@@ -91,8 +100,15 @@ class MotionPlanner():
         return stamp_sec, stamp_nanosec, frame_id, name, position
 
     async def plan_config_to_config_path(self, goal_config, start_config = None):
-        """Plan and execute a path from any starting joint config to any goal joint config"""
-        #start config and goal_config on the JointState form
+        """
+        Plan and execute a path from any starting joint config to any goal joint config
+
+        Args:
+            goal_config (JointState): The target joint configuration as a JointState message.
+            start_config (JointState, optional): The starting joint configuration as a JointState message. If None, uses the current joint states.
+        Returns:
+            The planned path as a response from the MoveGroup action server.
+        """
         goal_msg = MoveGroup.Goal()
 
         # Setting up the Working Parameters
@@ -143,7 +159,6 @@ class MotionPlanner():
 
         self._future = await self.node.moveGroup_action_client.send_goal_async(goal_msg)
         result = (await self._future.get_result_async()).result
-        # self.node.get_logger().info(f'Motion planning result: {result.planned_trajectory}')
 
         return result.planned_trajectory
             
@@ -152,9 +167,11 @@ class MotionPlanner():
         Plan a path to any Cartisian pose.
 
         Args:
-            position (Point) (optional): Goal end effector position
-            orientation (Quaternion) (optional): Goal end effector orientation
-            start_config (JointState) (optional): JointState object of starting configuration. Uses current if not specified.
+            position (Point, optional): Goal end effector position
+            orientation (Quaternion, optional): Goal end effector orientation
+            start_config (JointState, optional): JointState object of starting configuration. Uses current if not specified.
+        Returns:
+            The planned path as a response from the MoveGroup action server.
         """
         stamp = self.node.get_clock().now().to_msg()
         goal_position = Point()
@@ -164,7 +181,7 @@ class MotionPlanner():
             raise RuntimeError('Path planning was requested without a position or orientation, must specify at least one!')
         elif position is None:
             # If not given a position command, stay in the current position and change orientation
-            # TODO FK 
+            # TODO: Change to robot state
             fk_request = GetPositionFK.Request()
             fk_request.header.stamp = stamp
             fk_request.fk_link_names = self.node.link_names
@@ -180,11 +197,18 @@ class MotionPlanner():
         elif orientation is None:
             # If not given orientation command move to goal position
             goal_position = position
-            goal_orientation = Quaternion()
-            goal_orientation.x = 0.0
-            goal_orientation.y = 0.0
-            goal_orientation.z = 0.0
-            goal_orientation.w = 1.0
+
+            fk_request = GetPositionFK.Request()
+            fk_request.header.stamp = stamp
+            fk_request.fk_link_names = self.node.link_names
+            fk_request.robot_state.joint_state.header.stamp = stamp
+            fk_request.robot_state.joint_state.name = self.node.joint_names
+            fk_request.robot_state.joint_state.position = start_joint_positions
+            response = await self.fk_client.call_async(fk_request)
+            goal_orientation.x = response.pose_stamped[-1].pose.orientation.x
+            goal_orientation.y = response.pose_stamped[-1].pose.orientation.y
+            goal_orientation.z = response.pose_stamped[-1].pose.orientation.z
+            goal_orientation.w = response.pose_stamped[-1].pose.orientation.w
         else:
             goal_position = position
             goal_orientation = orientation
@@ -214,8 +238,6 @@ class MotionPlanner():
         self.node.get_logger().info(f'Goal config:\n{goal_config}')
         self.node.get_logger().info(f'IK error:\n{future_response.error_code}')
 
-        # goal_config = ik_response.solution.joint_state
-
         # Use plan_config_to_config_path
         planned_trajectory = await self.plan_config_to_config_path(goal_config, start_config=start_config)
         return planned_trajectory
@@ -227,6 +249,8 @@ class MotionPlanner():
         Args:
             start_pose (Pose): The starting pose of the end-effector
             goal_pose (Pose): The desired goal pose of the end-effector
+        Returns:
+            The planned Cartesian path as a response from the Cartesian path service.
         """
         pass
         # Use IK to get the start state for the Cartesian path
@@ -265,23 +289,18 @@ class MotionPlanner():
         future_response = await self.cart_client.call_async(request)
         return future_response.solution
 
-        future_exec = await self.execute_trajectory(future_response.solution)
-        result = (await future_exec.get_result_async()).result
-        self.node.get_logger().info(f'Future done?..{result}\n')
-        # response = future_exec.result()
-        # result = response.result
-        # self.node.get_logger().info(f'Executing trajectory...{result.error_code.val}\n')
-
-    
-        
     async def execute_trajectory(self, trajectory):
+        """
+        Execute a given trajectory using the robot's action client.
+
+        Args:
+            trajectory (RobotTrajectory): The trajectory to be executed.
+        Returns:
+            The future response from the action client.
+        """
         goal = ExecuteTrajectory.Goal()
         goal.trajectory = trajectory
         future = await self.node.executeTrajectory_action_client.send_goal_async(goal)
-        # self.node.get_logger().info(f'Future done?..{future.done()}\n')
-        # response = future.result()
-        # result = response.result
-        # self.node.get_logger().info(f'Executing trajectory...{result.error_code.val}\n')
         return future
         
 
