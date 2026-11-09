@@ -32,10 +32,10 @@ from moveit_msgs.msg import PositionIKRequest
 # TODO: Lal and danish ran into same issue where the robot plans but can't execute because start_pose is too far from current pose
 
 # Questions for Matt:
-    # 1. Should we always plan to the start position before planning a cartesian path?
-    # 2. What is the recommended way to handle named configurations? SRDF, YAML or hard code?
-    # 3. How to handle gripper states within the motion planning interface?
-    # 4. How to set max cartesian step size and speed?
+    # 1. Should we always plan to the start position before planning a cartesian path? No, don't need to...
+    # 2. What is the recommended way to handle named configurations? SRDF, YAML or hard code? Use name field in Constraint
+    # 3. How to handle gripper states within the motion planning interface? Motion planner should handle gripper
+    # 4. How to set max cartesian step size and speed? These don't realy matter...
 
 class MotionPlanner():
     def __init__(self, node):
