@@ -77,7 +77,7 @@ class Picker(Node):
         # goal.orientation.y = 0.0
         # goal.orientation.z = 0.0
         # goal.orientation.w = 1.0
-        await self.motion_planner.plan_path_config(start, 'extended')
+        await self.motion_planner.plan_path_config(start, 'close')
         return response
 
 def main(args=None):

@@ -51,16 +51,15 @@ class MotionPlanner():
             "joint6_val": 1.5707963267948966,
             "joint7_val": 0.7853981633974483
         }
-
-        # self.node.declare_parameter('ready', "")
-        # self.ready_config = self.node.get_parameter('ready').value
-        # self.node.declare_parameter('extended', "")
-        # self.extended_config = self.node.get_parameter('extended').value
-        # self.node.declare_parameter('open', "")
-        # self.extended_config = self.node.get_parameter('open').value
-        # self.node.declare_parameter('close', "")
-        # self.extended_config = self.node.get_parameter('close').value
- 
+        self.open = {
+            "joint1_val": 0.035,
+            "joint2_val": 0.035 
+        }
+        self.close = {
+            "joint1_val": 0.0,
+            "joint2_val": 0.0
+        }
+    
         self.node.moveGroup_action_client = ActionClient(self.node, MoveGroup, 'move_action')
         self.node.executeTrajectory_action_client = ActionClient(self.node, ExecuteTrajectory, '/execute_trajectory')
         if not self.node.moveGroup_action_client.wait_for_server(timeout_sec=10):
@@ -103,7 +102,7 @@ class MotionPlanner():
 
         return stamp_sec, stamp_nanosec, frame_id, name, position
 
-    def plan_config_to_config_path(self, goal_config, start_config = None):
+    def plan_config_to_config_path(self, goal_config, start_config = None, name_config = None):
         """Plan and execute a path from any starting joint config to any goal joint config"""
         #start config and goal_config on the JointState form
         goal_msg = MoveGroup.Goal()
@@ -129,32 +128,43 @@ class MotionPlanner():
         goal_msg.request.start_state.joint_state.position = position
 
         constraints = Constraints()
-        for i in range(self.num_joints):
-            jc = JointConstraint()
-            jc.joint_name = goal_config.name[i]
-            jc.position = goal_config.position[i]
-            jc.tolerance_above = self.joint_tol
-            jc.tolerance_below = self.joint_tol
-            jc.weight = self.joint_weight
-            constraints.joint_constraints.append(jc)
+
+        if(name_config != "open" and name_config != "close"):
+            for i in range(self.num_joints):
+                jc = JointConstraint()
+                jc.joint_name = goal_config.name[i]
+                jc.position = goal_config.position[i]
+                jc.tolerance_above = self.joint_tol
+                jc.tolerance_below = self.joint_tol
+                jc.weight = self.joint_weight
+                constraints.joint_constraints.append(jc)
+        else:
+            for i in range(2):
+                jc = JointConstraint()
+                jc.joint_name = goal_config.name[i]
+                jc.position = goal_config.position[i]
+                jc.tolerance_above = self.joint_tol
+                jc.tolerance_below = self.joint_tol
+                jc.weight = self.joint_weight
+                constraints.joint_constraints.append(jc)
 
         goal_msg.request.goal_constraints = [constraints]
 
         goal_msg.request.pipeline_id = 'ompl'
 
-        goal_msg.request.group_name = 'fer_arm'
+        if name_config == "ready" or name_config == "extended":
+            goal_msg.request.group_name = 'fer_arm'
+        elif name_config == "open" or name_config == "close":
+            goal_msg.request.group_name = 'hand'
 
         goal_msg.request.num_planning_attempts = 10
-
         goal_msg.request.allowed_planning_time = 5.0
-
         goal_msg.request.max_velocity_scaling_factor=0.1
         goal_msg.request.max_acceleration_scaling_factor=0.1
 
         self.node.moveGroup_action_client.wait_for_server()
 
         self._future = self.node.moveGroup_action_client.send_goal_async(goal_msg)
-
         return self._future
             
     async def plan_to_pose_path(self, position=None, orientation=None, start_config=None):
@@ -273,22 +283,13 @@ class MotionPlanner():
         self.execute_trajectory(future_response.solution)
 
     async def plan_path_config(self, start_pose, named_config):
-        # self.srdf_params
-        # xml = ET.fromstring(self.srdf_params)
-        # for val in xml:
-        #     self.node.get_logger().info(f'{val.tag} {val.attrib}')
-        # self.node.get_logger().info(f'{xml[0].text}')
-        
-        #extended_config or ready_config
-
-        # TODO change the 
-        
+    
         start_ik_request = GetPositionIK.Request()
         start_msg = start_ik_request.ik_request
 
         seed = JointState()
 
-        if(named_config == "ready" or named_config == "extende"):
+        if(named_config == "ready" or named_config == "extended"):
             start_msg.group_name = 'fer_arm'
             seed.name = self.node.joint_names
         else:
@@ -312,57 +313,45 @@ class MotionPlanner():
         future_response = await self.ik_client.call_async(start_ik_request)
         start_config = future_response.solution.joint_state
 
+        goal_config = JointState()
+
         if(named_config == 'ready'):
-            ready_config = JointState()
-            ready_config.header.stamp = stamp
-            ready_config.header.frame_id = 'base'
-            ready_config.name = self.node.joint_names
-            ready_config.position = [self.ready["joint1_val"], 
+            goal_config = JointState()
+            goal_config.header.stamp = stamp
+            goal_config.header.frame_id = 'base'
+            goal_config.name = self.node.joint_names
+            goal_config.position = [self.ready["joint1_val"], 
                                      self.ready["joint2_val"],
                                      self.ready["joint3_val"],
                                      self.ready["joint4_val"],
                                      self.ready["joint5_val"],
                                      self.ready["joint6_val"],
                                      self.ready["joint7_val"]]
-            await self.plan_config_to_config_path(ready_config, start_config)
         elif(named_config == 'extended'):
-            extended_config = JointState()
-            extended_config.header.stamp = stamp
-            extended_config.header.frame_id = 'base'
-            extended_config.name = self.node.joint_names
-            extended_config.position = [self.extended["joint1_val"], 
+            goal_config.header.stamp = stamp
+            goal_config.header.frame_id = 'base'
+            goal_config.name = self.node.joint_names
+            goal_config.position = [self.extended["joint1_val"], 
                                      self.extended["joint2_val"],
                                      self.extended["joint3_val"],
                                      self.extended["joint4_val"],
                                      self.extended["joint5_val"],
                                      self.extended["joint6_val"],
                                      self.extended["joint7_val"]]
-            await self.plan_config_to_config_path(extended_config, start_config)
-        # elif(named_config == 'open'):
-        #     self.plan_config_to_config_path(self.open_config, start_config)
-        # elif(named_config == 'open'):
-        #     self.plan_config_to_config_path(self.close_config, start_config)
+        elif(named_config == 'open'):
+            goal_config.header.stamp = stamp
+            goal_config.header.frame_id = 'base'
+            goal_config.name = ['fer_finger_joint1', 'fer_finger_joint2']
+            goal_config.position = [self.open["joint1_val"], 
+                                     self.open["joint2_val"]]
+        elif(named_config == 'close'):
+            goal_config.header.stamp = stamp
+            goal_config.header.frame_id = 'base'
+            goal_config.name = ['fer_finger_joint1', 'fer_finger_joint2']
+            goal_config.position = [self.close["joint1_val"], 
+                                     self.close["joint2_val"]]
 
-    # def get_start_config_from_pose(self, start_pose):
-    #     # Seed IK with starting config
-    #     seed = JointState()
-    #     stamp = start_pose.header.stamp
-    #     seed.header.stamp = stamp
-    #     seed.name = self.node.joint_names
-    #     # seed.position = start_joint_positions
-    #     seed_state = RobotState()
-    #     seed_state.joint_state = seed
-    #     start_msg.robot_state = seed_state
-        
-    #     # goal_msg.ik_link_name = 'fer_link8'
-
-    #     start_msg.pose_stamped.header.stamp = stamp
-    #     start_msg.pose_stamped.pose.position = start_pose.pose.position
-    #     start_msg.pose_stamped.pose.orientation = start_pose.pose.orientation
-
-    #     future_response = await self.ik_client.call_async(start_ik_request)
-    #     start_config = future_response.solution.joint_state
-        
+        await self.plan_config_to_config_path(goal_config, start_config, named_config)
         
     async def execute_trajectory(self, trajectory):
         goal = ExecuteTrajectory.Goal()
