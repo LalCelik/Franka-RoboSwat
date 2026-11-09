@@ -1,5 +1,7 @@
 Call pick service CLI:
 
+`source ./install/setup.bash`
+
 `ros2 launch franka_fer_moveit_config demo.launch.py`
 `pkill -9 rviz`
 

@@ -13,7 +13,7 @@ from sensor_msgs.msg import JointState
 from moveit_msgs.msg import JointConstraint, PlanningOptions, Constraints, RobotState
 from moveit_msgs.srv import GetPositionIK, GetPositionFK, GetCartesianPath
 from moveit_msgs.msg import PositionIKRequest
-import xml.etree.ElementTree as ET
+from robot_state import Robot
 
 # TODO: Don't forget gripper
 # Gripper open: 0.035 | 0.035 for both fingers
@@ -28,9 +28,15 @@ import xml.etree.ElementTree as ET
 class MotionPlanner():
     def __init__(self, node):
         self.node = node
+        # self.declare_parameters()
 
         self.node.declare_parameter('robot_description_semantic', "" )
         self.srdf_params = self.node.get_parameter('robot_description_semantic').value
+
+        # self.ready = self.node.get_parameter('ready.positions').value
+        # self.extended = self.node.get_parameter('extended.positions').value
+        # self.open = self.node.get_parameter('open.positions').value
+        # self.close = self.node.get_parameter('close.positions').value
 
         self.ready = {
             "joint1_val": 0.0,
@@ -84,6 +90,14 @@ class MotionPlanner():
 
     def subscriber_callback(self, msg):
         self.current_jointstates = msg # TODO may need to make these individual
+
+    # def declare_parameters(self):
+    #     for config in ['ready', 'extended', 'open', 'close']:
+    #         self.node.declare_parametes(config,[
+    #             ("group_name", ''),
+    #             ("names", ['']),
+    #             ("positions", ['0.0'])
+    #         ])
 
     def get_start_config(self, start_config):
         """Unload the starting configuration, or use current joint states if not given"""
