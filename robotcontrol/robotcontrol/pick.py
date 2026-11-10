@@ -131,6 +131,36 @@ class Picker(Node):
         self.get_logger().info("gripper open")
         return response
 
+# def move_pick_node(self):
+#     # Moves the arm directly above the object
+#     self.motion_planning_interface.plan(self, start=None, goal=None, cartesian=False)
+
+#     # Opens the gripper
+#     self.motion_planning_interface.open_gripper(position=None, orientation=None, start_config=None)
+
+#     # Moves directly downwards until the object is between the grippers
+#     # add the x offset based on box height
+#     self.motion_planning_interface.plan(start=None, goal=None, cartesian=False)
+
+#     # Closes the grippers
+#     self.motion_planning_interface.close_gripper(position=None, orientation=None, start_config=None)
+
+#     # Lifts the object slightly off the table
+#     self.motion_planning_interface.plan(start=None, goal=None, cartesian=False)
+
+#     # Attaches a rectangle (roughly corresponding to the size of the object) to the end-effector
+#     self.motion_planning_interface.attach_obj(obj_name)
+
+#     # Moves the object to the other side of the obstacle
+#     #load obstacle position value
+#     #plan to go behind it
+#     self.motion_planning_interface.plan(start=None, goal=None, cartesian=False)
+
+#     # Releases the object and detaches the rectangle
+#     self.motion_planning_interface.open_gripper(position=None, orientation=None, start_config=None)
+#     self.motion_planning_interface.detach_obj(obj_name)
+
+
 
 def main(args=None):
     rclpy.init(args=args)
