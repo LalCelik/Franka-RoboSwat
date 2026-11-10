@@ -26,14 +26,14 @@ class RobotState():
     def joint_state_callback(self, msg):
         self.joint_state = msg
 
-    async def getIK(self, pose, group_name, link_names):
+    async def getIK(self, pose, group_name, link_names=None):
         """
         pose: end effector pose, must be in Pose() format
         """
         request = GetPositionIK.Request()
         ik = request.ik_request
         ik.robot_state.joint_state = self.joint_state # initial guess
-        if(pose):
+        if pose is not None:
             ik.pose_stamped.pose = pose
             ik.pose_stamped.header.stamp = self.node.get_clock().now().to_msg()
             ik.group_name = group_name
@@ -62,6 +62,4 @@ class RobotState():
         future = (await self.FK_client.call_async(request))
         return future.pose_stamped
 
-    
-
-        
+      

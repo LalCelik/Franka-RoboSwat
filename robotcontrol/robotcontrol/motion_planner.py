@@ -51,10 +51,10 @@ class MotionPlanner():
         node (rclpy.node.Node): The ROS2 node used for communication with action servers and service clients.
     """
 
-    def __init__(self, node):
+    def __init__(self, node, robot_state):
         self.node = node
         # self.declare_parameters()
-        self.robot_state = RobotState(self.node)
+        self.robot_state = robot_state
 
         self.node.declare_parameter('robot_description_semantic', "" )
         self.srdf_params = self.node.get_parameter('robot_description_semantic').value
@@ -330,33 +330,37 @@ class MotionPlanner():
 
     async def plan_path_config(self, start_pose, named_config):
     
-        start_ik_request = GetPositionIK.Request()
-        start_msg = start_ik_request.ik_request
+        # start_ik_request = GetPositionIK.Request()
+        # start_msg = start_ik_request.ik_request
 
-        seed = JointState()
+        # seed = JointState()
 
-        if(named_config == "ready" or named_config == "extended"):
-            start_msg.group_name = 'fer_arm'
-            seed.name = self.node.joint_names
-        else:
-            start_msg.group_name = 'hand'
-            seed.name = ["fer_finger_joint1", "fer_finger_joint2"]
-
-        # Seed IK with starting config
-        stamp = self.node.get_clock().now().to_msg()
-        seed.header.stamp = stamp
-        # seed.position = start_joint_positions
-        seed_state = RobotState()
-        seed_state.joint_state = seed
-        start_msg.robot_state = seed_state
         
-        # goal_msg.ik_link_name = 'fer_link8'
 
-        start_msg.pose_stamped.header.stamp = stamp
-        start_msg.pose_stamped.pose.position = start_pose.position
-        start_msg.pose_stamped.pose.orientation = start_pose.orientation
+        # # Seed IK with starting config
+        # stamp = self.node.get_clock().now().to_msg()
+        # seed.header.stamp = stamp
+        # # seed.position = start_joint_positions
+        # seed_state = RobotState()
+        # seed_state.joint_state = seed
+        # start_msg.robot_state = seed_state
+        
+        # # goal_msg.ik_link_name = 'fer_link8'
 
-        future_response = await self.ik_client.call_async(start_ik_request)
+        # start_msg.pose_stamped.header.stamp = stamp
+        # start_msg.pose_stamped.pose.position = start_pose.position
+        # start_msg.pose_stamped.pose.orientation = start_pose.orientation
+        
+        if(named_config == "ready" or named_config == "extended"):
+            future_response = await self.robot_state.getIK(start_pose, 'fer_arm', None)
+            # start_msg.group_name = 'fer_arm'
+            # seed.name = self.node.joint_names
+        else:
+            future_response = await self.robot_state.getIK(start_pose, 'hand', None)
+            # start_msg.group_name = 'hand'
+            # seed.name = ["fer_finger_joint1", "fer_finger_joint2"]
+
+        # future_response = await self.ik_client.call_async(start_ik_request)
         start_config = future_response.solution.joint_state
 
         goal_config = JointState()
