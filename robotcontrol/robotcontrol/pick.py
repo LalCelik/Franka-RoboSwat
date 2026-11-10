@@ -59,14 +59,8 @@ class Picker(Node):
         plan_1 = await self.motion_planner.plan_to_pose_path(position=position, orientation=orientation)
         future_1 = await self.motion_planner.execute_trajectory(plan_1)
 
-        position = Point()
-        position.x = 0.6
-        position.y = 0.0
-        position.z = 0.5
-        orientation = Quaternion()
-        self.get_logger().info(f'Position: {position}')
-        self.get_logger().info(f'Quarternion: {orientation}')
-        await self.motion_planner.plan_to_pose_path(None, orientation)
+        
+
         # start = Pose()
         # start.position = Point()
         # start.position.x = 0.6
