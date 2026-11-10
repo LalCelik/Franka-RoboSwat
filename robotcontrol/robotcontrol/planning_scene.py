@@ -136,24 +136,27 @@ class PlanningScene:
 
         return future
 
-    def detach_box(self, name):
+    async def detach_box(self, name):
         if name not in self.collision_objs:
             self.node.get_logger().error(f"Collision object {name} not found")
             return None
 
-        attached_obj = AttachedCollisionObject()
-        attached_obj.object.id = name
-        attached_obj.object.header.frame_id = self.frame
-        attached_obj.object.operation = CollisionObject.REMOVE
+        dettached_obj = AttachedCollisionObject()
+        dettached_obj.object.id = name
+        dettached_obj.object.header.frame_id = self.frame
+        dettached_obj.object.operation = CollisionObject.REMOVE
 
         scene = PlanningSceneMsg()
         scene.is_diff = True
-        scene.robot_state.attached_collision_objects.append(attached_obj)
+        scene.robot_state.is_diff = True
+
+        #do we need to remove from list then add detached box?
+        scene.robot_state.attached_collision_objects.append(dettached_obj)
 
         request = ApplyPlanningScene.Request()
         request.scene = scene
 
-        future = self._applyscene_client.call_async(request)
+        future = await self._applyscene_client.call_async(request)
 
         return future
 
