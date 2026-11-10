@@ -2,13 +2,13 @@
 Make the robot pick up an object.
 
 Parameters:
-  + 
+  +
 
 SERVICES:
   + pick (Empty): Run the object pick-up movement sequence
 
 PUBLISHERS:
-  + 
+  +
 
 """
 from geometry_msgs.msg import Point, Quaternion, Pose
@@ -20,6 +20,7 @@ from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from sensor_msgs.msg import JointState
 
 from robotcontrol.motion_planner import MotionPlanner
+from robotcontrol.planning_scene import PlanningScene
 
 def d2r(deg):
     """Convert degrees to radians."""
@@ -29,13 +30,14 @@ def d2r(deg):
 class Picker(Node):
 
     def __init__(self):
-        super().__init__('picker')
+        super().__init__("picker")
         # TODO
         # self.MotionPlanningInterface
         self.callback_group = MutuallyExclusiveCallbackGroup()
         self.pick_srv = self.create_service(Empty, "pick", self.pick_callback, callback_group = self.callback_group)
 
         self.motion_planner = MotionPlanner(self)
+        self.planningscene = PlanningScene(self)
         self.joint_names = ["fer_joint1", "fer_joint2", "fer_joint3", "fer_joint4", "fer_joint5", "fer_joint6", "fer_joint7"]
         self.link_names = ["fer_link0", "fer_link1", "fer_link2", "fer_link3", "fer_link4", "fer_link5", "fer_link6", "fer_link7", "fer_link8"]
         self.num_joints = 7    # TODO: Get dynamically
@@ -82,8 +84,38 @@ class Picker(Node):
         # goal.orientation.y = 0.0
         # goal.orientation.z = 0.0
         # goal.orientation.w = 1.0
-        # await self.motion_planner.plan_to_pose_path(goal.position)
+        # plan_2 = await self.motion_planner.plan_cartesian_path(start, goal)
+        # future_2 = await self.motion_planner.execute_trajectory(plan_2)
+        pose1 = Pose()
+        pose1.position.x = 0.5
+        pose1.position.y = 0.0
+        pose1.position.z = 0.5
+        pose1.orientation.x = 0.0
+        pose1.orientation.y = 0.0
+        pose1.orientation.z = 0.0
+        pose1.orientation.w = 1.0
+
+        pose2 = Pose()
+        pose2.position.x = -0.5
+        pose2.position.y = 0.0
+        pose2.position.z = -0.5
+        pose2.orientation.x = 0.0
+        pose2.orientation.y = 0.0
+        pose2.orientation.z = 0.0
+        pose2.orientation.w = 1.0
+
+        planning_sceneADD = await self.planningscene.add_box("box", [0.1, 0.1, 0.1], pose1)
+        await self.planningscene.add_box("box1", [0.1, 0.1, 0.1], pose2)
+        
+        # planning_sceneREMOVE = await self.planningscene.remove_box("box")
+        attach_box = await self.planningscene.attach_box("box")
+        await self.planningscene.attach_box("box1")
+        
+        detach_box = await self.planningscene.detach_box("box")
+        self.get_logger().info(f"detach_box: {detach_box}")
+
         return response
+
 
 def main(args=None):
     rclpy.init(args=args)
@@ -96,5 +128,6 @@ def main(args=None):
         node.destroy_node()
         rclpy.try_shutdown()
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()

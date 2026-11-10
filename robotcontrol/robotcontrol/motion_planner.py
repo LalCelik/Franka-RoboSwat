@@ -412,11 +412,3 @@ class MotionPlanner():
         goal.trajectory = trajectory
         future = await self.node.executeTrajectory_action_client.send_goal_async(goal)
         return future
-        
-
-
-
-
-            
-
-

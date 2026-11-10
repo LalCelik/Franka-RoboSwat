@@ -1,11 +1,11 @@
 from setuptools import find_packages, setup
 
-package_name = 'robotcontrol'
+package_name = "robotcontrol"
 
 setup(
     name=package_name,
-    version='0.0.0',
-    packages=find_packages(exclude=['test']),
+    version="0.0.0",
+    packages=find_packages(exclude=["test"]),
     data_files=[
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
@@ -15,16 +15,16 @@ setup(
         ('share/' + package_name + '/config', ['config/configurations.yaml']),
         ('share/' + package_name + '/launch', ['launch/test.launch.py']),
     ],
-    package_data={'': ['py.typed']},
-    install_requires=['setuptools'],
+    package_data={"": ["py.typed"]},
+    install_requires=["setuptools"],
     zip_safe=True,
-    maintainer='danishgalebotswe',
-    maintainer_email='danishgalebotswe2026@u.northwestern.edu',
-    description='Python interface for controlling a franka',
-    license='Apache-2.0',
+    maintainer="danishgalebotswe",
+    maintainer_email="danishgalebotswe2026@u.northwestern.edu",
+    description="Python interface for controlling a franka",
+    license="Apache-2.0",
     extras_require={
-        'test': [
-            'pytest',
+        "test": [
+            "pytest",
         ],
     },
     entry_points={
