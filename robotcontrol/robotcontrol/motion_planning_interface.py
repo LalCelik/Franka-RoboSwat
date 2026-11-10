@@ -24,6 +24,8 @@ class MotionPlanningInterface():
         self.arm_joints = self.node.get_parameter('arm_joints.names').value
         self.hand_joints = self.node.get_parameter('hand_joints.names').value
 
+        self.arm_group_name = self.node.get_parameter('ready.group_name').value
+
         self.hand_link_names = self.node.get_parameter('hand_link_names').value
         self.link_names = self.node.get_parameter('link_names').value
         self.node.link_names = self.link_names
@@ -72,15 +74,15 @@ class MotionPlanningInterface():
         await self.execute(traj)
         # self.node.get_logger().info(f"close gripper future: {traj}")
 
-    async def ready(self):
+    async def go_to_ready(self):
         """Move to ready position."""
         start_pose = (await self.get_fk(config=None))[-1].pose
         traj = await self.planner.plan_path_config(start_pose, "ready")
         await self.execute(traj)
         # self.node.get_logger().info(f"ready future: {traj}")
 
-    async def extended(self):
-        """Close the gripper."""
+    async def go_to_extended(self):
+        """Move to extended position."""
         start_pose = (await self.get_fk(config=None))[-1].pose
         traj = await self.planner.plan_path_config(start_pose, "extended")
         await self.execute(traj)
@@ -95,25 +97,30 @@ class MotionPlanningInterface():
         """
         Plan a trajectory, as specified
         """
-
+        # If start is none use current pose
+        if start is None:
+            start = (await self.get_fk(config=None))[-1].pose
+        
         if isinstance(goal, JointState):
             # Plan config to config
-            if not isinstance(start, JointState):
-                # TODO Should we allow this
-                raise RuntimeError("start must be type JointState if goal is type JointState.")
-            elif cartesian:
-                raise RuntimeError("start and goal state must be type Pose for cartesian path planning.")
-            pass
+            if isinstance(start, Pose):
+                # Get joint config if pose given
+                self.node.get_logger().info(f"Pose given for start, converting to joint config")
+                start = (await self.get_ik(start, self.arm_group_name))       # TODO fine to hard code this?
+            self.planner.plan_config_to_config_path(goal, start)
         elif isinstance(goal, Pose):
             # Plan pose to pose
-            if not isinstance(start, Pose):
-                # TODO Should we allow this
-                raise RuntimeError("start must be type Pose if goal is type Pose.")
+            if cartesian:
+                if isinstance(start, JointState):
+                    # Get joint config if pose given
+                    self.node.get_logger().info(f"JointState given for start, converting to pose")
+                    start = (await self.get_fk(start))[-1].pose
+                planned_trajectory = await self.planner.plan_cartesian_path(start, goal)
             else:
-                if cartesian:
-                    planned_trajectory = await self.planner.plan_path_cartesian(start, goal)
-                else:
-                    planned_trajectory = await self.planner.plan_path_pose(start, goal)
+                if isinstance(start, Pose):
+                    self.node.get_logger().info(f"Pose given for start, converting to joint config")
+                    start = (await self.get_ik(start, self.arm_group_name))
+                planned_trajectory = await self.planner.plan_to_pose_path(goal.position, goal.orientation, start)
             pass
         return planned_trajectory
 
