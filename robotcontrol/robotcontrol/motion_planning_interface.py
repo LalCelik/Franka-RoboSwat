@@ -1,4 +1,5 @@
 
+from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import Pose
 from sensor_msgs.msg import JointState
 
@@ -60,38 +61,41 @@ class MotionPlanningInterface():
     async def load_scene(self):
         await self.scene.load_scene()
 
+    async def move_to_named_config(self, name):
+        """Execute named trajectory, and wait until  execution is done"""
+        start_pose = (await self.get_fk(config=None))[-1].pose
+        traj = await self.planner.plan_path_config(start_pose, name)
+        await self.execute(traj)
+        
+        return traj
+
     async def open_gripper(self):
         """Open the gripper."""
-        start_pose = (await self.get_fk(config=None))[-1].pose
-        traj = await self.planner.plan_path_config(start_pose, "open")
-        await self.execute(traj)
-        # self.node.get_logger().info(f"open gripper future: {traj}")
+        await self.move_to_named_config("open")
 
     async def close_gripper(self):
         """Close the gripper."""
-        start_pose = (await self.get_fk(config=None))[-1].pose
-        traj = await self.planner.plan_path_config(start_pose, "close")
-        await self.execute(traj)
-        # self.node.get_logger().info(f"close gripper future: {traj}")
+        await self.move_to_named_config("close")
 
     async def go_to_ready(self):
         """Move to ready position."""
-        start_pose = (await self.get_fk(config=None))[-1].pose
-        traj = await self.planner.plan_path_config(start_pose, "ready")
-        await self.execute(traj)
-        # self.node.get_logger().info(f"ready future: {traj}")
+        await self.move_to_named_config("ready")
 
     async def go_to_extended(self):
         """Move to extended position."""
-        start_pose = (await self.get_fk(config=None))[-1].pose
-        traj = await self.planner.plan_path_config(start_pose, "extended")
-        await self.execute(traj)
-        # self.node.get_logger().info(f"extended future: {traj}")
+        await self.move_to_named_config("extended")
 
     async def execute(self, trajectory):
         """Execute a given trajectory"""
-        future = await self.planner.execute_trajectory(trajectory)
-        return future
+        goal_handle = await self.planner.execute_trajectory(trajectory)
+
+        if not goal_handle.accepted:
+            raise RuntimeError("Ready trajectory goal rejected")
+
+        result = await goal_handle.get_result_async()
+        if result.status != GoalStatus.STATUS_SUCCEEDED:
+            raise RuntimeError(f"Ready trajectory did not succeed: {result.status}")
+        return goal_handle
 
     async def plan(self, start=None, goal=None, cartesian=False):
         """
