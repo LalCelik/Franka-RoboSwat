@@ -59,19 +59,22 @@ class Picker(Node):
         # plan = await self.motion_planner.plan_config_to_config_path(goal_config)
         # future = await self.motion_planner.execute_trajectory(plan)
 
-        #Load the scene defined in yaml
+        # # Load the scene defined in yaml
         # await self.motion_interface.scene.load_scene()
         # self.get_logger().info("loaded scene")
 
-        position = Point()
-        position.x = 0.6
-        position.y = 0.0
-        position.z = 0.5
-        orientation = Quaternion()
-        self.get_logger().info(f'Position: {position}')
-        self.get_logger().info(f'Quarternion: {orientation}')
-        plan_1 = await self.motion_interface.planner.plan_to_pose_path(position=position, orientation=orientation)
-        future_1 = await self.motion_interface.planner.execute_trajectory(plan_1)
+        # move_on_top_path = await self.motion_interface.plan(start = None, goal = self.target_pos)
+        
+
+        # position = Point()
+        # position.x = 0.6
+        # position.y = 0.0
+        # position.z = 0.5
+        # orientation = Quaternion()
+        # self.get_logger().info(f'Position: {position}')
+        # self.get_logger().info(f'Quarternion: {orientation}')
+        # plan_1 = await self.motion_interface.planner.plan_to_pose_path(position=position, orientation=orientation)
+        # future_1 = await self.motion_interface.planner.execute_trajectory(plan_1)
 
         # start = Pose()
         # start.position = Point()
@@ -124,42 +127,80 @@ class Picker(Node):
         # self.get_logger().info(f"detach_box: {detach_box}")
 
         #load the scene from the yaml
-        # await self.motion_interface.scene.load_scene()
-        # self.get_logger().info("loaded scene")
+        await self.motion_interface.scene.load_scene()
+        self.get_logger().info("loaded scene")
+
+        await self.move_pick_node()
 
         await self.motion_interface.open_gripper()
         self.get_logger().info("gripper open")
         return response
 
-# def move_pick_node(self):
-#     # Moves the arm directly above the object
-#     self.motion_planning_interface.plan(self, start=None, goal=None, cartesian=False)
+    async def move_pick_node(self):
 
-#     # Opens the gripper
-#     self.motion_planning_interface.open_gripper(position=None, orientation=None, start_config=None)
+        # await self.motion_interface.scene.load_scene()
+        self.target_size = self.get_parameter('scene.target.size').value
+        self.target_pos = self.get_parameter('scene.target.position').value
 
-#     # Moves directly downwards until the object is between the grippers
-#     # add the x offset based on box height
-#     self.motion_planning_interface.plan(start=None, goal=None, cartesian=False)
+        self.obstacle_size = self.get_parameter('scene.obstacle.size').value
+        self.obstacle_pos = self.get_parameter('scene.obstacle.position').value
 
-#     # Closes the grippers
-#     self.motion_planning_interface.close_gripper(position=None, orientation=None, start_config=None)
+        #current robot position for the current z position
+        curr_pose = await self.motion_interface.get_fk()
 
-#     # Lifts the object slightly off the table
-#     self.motion_planning_interface.plan(start=None, goal=None, cartesian=False)
+        # Moves the arm directly above the object
+        x,y,z = self.target_pos
+        pose_above_box = Pose()
+        pose_above_box.position.x = x
+        pose_above_box.position.y = y
+        pose_above_box.position.z =  curr_pose[0].pose.position.z
 
-#     # Attaches a rectangle (roughly corresponding to the size of the object) to the end-effector
-#     self.motion_planning_interface.attach_obj(obj_name)
+        above_traj = await self.motion_interface.plan(start=None, goal=None, cartesian=pose_above_box)
+        await self.motion_interface.execute(above_traj)
 
-#     # Moves the object to the other side of the obstacle
-#     #load obstacle position value
-#     #plan to go behind it
-#     self.motion_planning_interface.plan(start=None, goal=None, cartesian=False)
+        # Opens the gripper
+        open_grip_traj = await self.motion_interface.open_gripper()
+        await self.motion_interface.execute(open_grip_traj)
 
-#     # Releases the object and detaches the rectangle
-#     self.motion_planning_interface.open_gripper(position=None, orientation=None, start_config=None)
-#     self.motion_planning_interface.detach_obj(obj_name)
+        # Moves directly downwards until the object is between the grippers
+        # add the x offset based on box height
+        #check if this is z
+        pose_with_box = pose_above_box
+        pose_with_box.z = self.target_size[2]
+        
+        move_down_traj = await self.motion_interface.plan(start=None, goal=None, cartesian=pose_with_box)
+        await self.motion_interface.execute(move_down_traj)
 
+        # Closes the grippers
+        close_grip_traj = await self.motion_interface.close_gripper()
+        await self.motion_interface.execute(close_grip_traj)
+
+        # Lifts the object slightly off the table
+        pose_hold_box = pose_with_box
+        pose_hold_box.z = pose_with_box.z + 0.6 #check this value
+        
+        lift_traj = await self.motion_interface.plan(start=None, goal=None, cartesian=pose_hold_box)
+        await self.motion_interface.execute(lift_traj)
+
+        # Attaches a rectangle (roughly corresponding to the size of the object) to the end-effector
+        await self.motion_interface.attach_obj("target")
+
+        # Moves the object to the other side of the obstacle
+        #load obstacle position value
+        #plan to go behind it
+        x_pos = self.obstacle_pos.x + self.obstacle_size.x/2 + 0.2
+        pose_end_goal = pose_hold_box
+        pose_end_goal.x = x_pos
+
+        obstacle_plan_traj = await self.motion_interface.plan(start=None, goal=None, cartesian=pose_end_goal)
+        await self.motion_interface.execute(obstacle_plan_traj)
+
+        # Releases the object and detaches the rectangle
+        release_traj = await self.motion_interface.open_gripper()
+        await self.motion_interface.execute(release_traj)
+
+        detach_traj = await self.motion_interface.detach_obj("target")
+        await self.motion_interface.execute(detach_traj)
 
 
 def main(args=None):

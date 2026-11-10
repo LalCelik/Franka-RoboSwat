@@ -25,6 +25,5 @@ def generate_launch_description():
                  moveit_config.robot_description_semantic,
                  PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "configurations.yaml"]),
                  PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "planning_scene.yaml"]),
-                 PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "robot_control.yaml"]),
              ])
         ])

@@ -143,7 +143,7 @@ class MotionPlanningInterface():
     async def get_ik(self, pose, group_name):
         return (await self.state.getIK(pose, group_name, link_names=self.link_names))
 
-    async def get_fk(self, config):
+    async def get_fk(self, config=None):
         return (await self.state.getFK(config, link_names=self.link_names))
 
     def awesome():
