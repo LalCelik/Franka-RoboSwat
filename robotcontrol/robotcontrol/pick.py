@@ -55,17 +55,17 @@ class Picker(Node):
         orientation = Quaternion()
         self.get_logger().info(f'Position: {position}')
         self.get_logger().info(f'Quarternion: {orientation}')
-        await self.motion_planner.plan_to_pose_path(orientation=orientation)
-        start = Pose()
-        start.position = Point()
-        start.position.x = 0.6
-        start.position.y = 0.0
-        start.position.z = 0.5
-        start.orientation = Quaternion()
-        start.orientation.x = 0.0
-        start.orientation.y = 0.0
-        start.orientation.z = 0.0
-        start.orientation.w = 1.0
+        await self.motion_planner.plan_to_pose_path(position)
+        # start = Pose()
+        # start.position = Point()
+        # start.position.x = 0.6
+        # start.position.y = 0.0
+        # start.position.z = 0.5
+        # start.orientation = Quaternion()
+        # start.orientation.x = 0.0
+        # start.orientation.y = 0.0
+        # start.orientation.z = 0.0
+        # start.orientation.w = 1.0
 
         # goal = Pose()
         # goal.position = Point()
@@ -77,7 +77,7 @@ class Picker(Node):
         # goal.orientation.y = 0.0
         # goal.orientation.z = 0.0
         # goal.orientation.w = 1.0
-        await self.motion_planner.plan_path_config(start, 'close')
+        # await self.motion_planner.plan_to_pose_path(goal.position)
         return response
 
 def main(args=None):

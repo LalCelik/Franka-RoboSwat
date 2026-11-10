@@ -2,7 +2,7 @@
 Class controlling the motion planning, part of the MotionPlanningInterface
 """
 
-from geometry_msgs.msg import Point, PoseStamped, Quaternion
+from geometry_msgs.msg import Point, PoseStamped, Quaternion, Pose
 import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.node import Node
@@ -13,7 +13,7 @@ from sensor_msgs.msg import JointState
 from moveit_msgs.msg import JointConstraint, PlanningOptions, Constraints, RobotState
 from moveit_msgs.srv import GetPositionIK, GetPositionFK, GetCartesianPath
 from moveit_msgs.msg import PositionIKRequest
-from robot_state import Robot
+from .robot_state import RobotState
 
 # TODO: Don't forget gripper
 # Gripper open: 0.035 | 0.035 for both fingers
@@ -29,6 +29,7 @@ class MotionPlanner():
     def __init__(self, node):
         self.node = node
         # self.declare_parameters()
+        self.robot_state = RobotState(self.node)
 
         self.node.declare_parameter('robot_description_semantic', "" )
         self.srdf_params = self.node.get_parameter('robot_description_semantic').value
@@ -116,7 +117,7 @@ class MotionPlanner():
 
         return stamp_sec, stamp_nanosec, frame_id, name, position
 
-    def plan_config_to_config_path(self, goal_config, start_config = None, name_config = None):
+    async def plan_config_to_config_path(self, goal_config, start_config = None, name_config = None):
         """Plan and execute a path from any starting joint config to any goal joint config"""
         #start config and goal_config on the JointState form
         goal_msg = MoveGroup.Goal()
@@ -166,7 +167,7 @@ class MotionPlanner():
 
         goal_msg.request.pipeline_id = 'ompl'
 
-        if name_config == "ready" or name_config == "extended":
+        if name_config == "ready" or name_config == "extended" or name_config == None:
             goal_msg.request.group_name = 'fer_arm'
         elif name_config == "open" or name_config == "close":
             goal_msg.request.group_name = 'hand'
@@ -176,9 +177,10 @@ class MotionPlanner():
         goal_msg.request.max_velocity_scaling_factor=0.1
         goal_msg.request.max_acceleration_scaling_factor=0.1
 
-        self.node.moveGroup_action_client.wait_for_server()
+        self.node.get_logger().info(f"Goal Message {goal_msg}")
+        # self.node.moveGroup_action_client.wait_for_server()
 
-        self._future = self.node.moveGroup_action_client.send_goal_async(goal_msg)
+        self._future = await self.node.moveGroup_action_client.send_goal_async(goal_msg)
         return self._future
             
     async def plan_to_pose_path(self, position=None, orientation=None, start_config=None):
@@ -199,13 +201,16 @@ class MotionPlanner():
         elif position is None:
             # If not given a position command, stay in the current position and change orientation
             # TODO FK 
-            fk_request = GetPositionFK.Request()
-            fk_request.header.stamp = stamp
-            fk_request.fk_link_names = self.node.link_names
-            fk_request.robot_state.joint_state.header.stamp = stamp
-            fk_request.robot_state.joint_state.name = self.node.joint_names
-            fk_request.robot_state.joint_state.position = start_joint_positions
-            response = await self.fk_client.call_async(fk_request)
+            # fk_request = GetPositionFK.Request()
+            # fk_request.header.stamp = stamp
+            # fk_request.fk_link_names = self.node.link_names
+            # fk_request.robot_state.joint_state.header.stamp = stamp
+            # fk_request.robot_state.joint_state.name = self.node.joint_names
+            # fk_request.robot_state.joint_state.position = start_joint_positions
+            # response = await self.fk_client.call_async(fk_request)
+
+            response = await self.robot_state.getFK(start_joint_positions, self.node.link_names)
+            
             goal_position.x = response.pose_stamped[-1].pose.position.x
             goal_position.y = response.pose_stamped[-1].pose.position.y
             goal_position.z = response.pose_stamped[-1].pose.position.z
@@ -223,35 +228,41 @@ class MotionPlanner():
             goal_position = position
             goal_orientation = orientation
 
-        # Use IK to get config of goal_pose
-        goal_request = GetPositionIK.Request()
-        goal_msg = goal_request.ik_request
-        goal_msg.group_name = 'fer_arm'
+        goal_pose = Pose()
+        goal_pose.position = goal_position
+        goal_pose.orientation = goal_orientation
+        goal_config = await self.robot_state.getIK(goal_pose, 'fer_arm', self.node.link_names)
 
-        # Seed IK with starting config
-        seed = JointState()
-        seed.header.stamp = stamp
-        seed.name = self.node.joint_names
-        seed.position = start_joint_positions
-        seed_state = RobotState()
-        seed_state.joint_state = seed
-        goal_msg.robot_state = seed_state
+        # # Use IK to get config of goal_pose
+        # goal_request = GetPositionIK.Request()
+        # goal_msg = goal_request.ik_request
+        # goal_msg.group_name = 'fer_arm'
+
+        # # Seed IK with starting config
+        # seed = JointState()
+        # seed.header.stamp = stamp
+        # seed.name = self.node.joint_names
+        # seed.position = start_joint_positions
+        # seed_state = RobotState()
+        # seed_state.joint_state = seed
+        # goal_msg.robot_state = seed_state
         
-        # goal_msg.ik_link_name = 'fer_link8'
+        # # goal_msg.ik_link_name = 'fer_link8'
 
-        goal_msg.pose_stamped.header.stamp = stamp
-        goal_msg.pose_stamped.pose.position = goal_position
-        goal_msg.pose_stamped.pose.orientation = goal_orientation
+        # goal_msg.pose_stamped.header.stamp = stamp
+        # goal_msg.pose_stamped.pose.position = goal_position
+        # goal_msg.pose_stamped.pose.orientation = goal_orientation
 
-        future_response = await self.ik_client.call_async(goal_request)
-        goal_config = future_response.solution.joint_state
-        self.node.get_logger().info(f'Goal config:\n{goal_config}')
-        self.node.get_logger().info(f'IK error:\n{future_response.error_code}')
+        # future_response = await self.ik_client.call_async(goal_request)
+        # self.node.get_logger().info(f'Goal config:\n{goal_config}')
+        # self.node.get_logger().info(f'IK error:\n{goal_config.error_code}')
 
         # goal_config = ik_response.solution.joint_state
 
         # Use plan_config_to_config_path
-        self.plan_config_to_config_path(goal_config, start_config=start_config)
+        self.node.get_logger().info(f"Goal config {goal_config}")
+        self.node.get_logger().info(f"Start config {start_config}")
+        await self.plan_config_to_config_path(goal_config, start_config)
 
     async def plan_cartesian_path(self, start_pose, goal_pose):
         """
