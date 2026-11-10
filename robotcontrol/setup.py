@@ -30,7 +30,9 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'pick = robotcontrol.pick:main'
+            'pick = robotcontrol.pick:main',
+            'mpi_tester = robotcontrol.test_node:main'
+            
         ],
     },
 )

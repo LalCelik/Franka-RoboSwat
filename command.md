@@ -9,5 +9,11 @@ Call pick service CLI:
 
 `ros2 service call /pick std_srvs/srv/Empty`
 
+`ruff format . && ruff check --fix`
+
+To run task pep8 formatter: `ctrl + shift + B`
+
+`colcon test --packages-select brickbot --event-handlers console_direct+ --pytest-args -k "name_of_your_test"`
+
 <!-- to check if there are errors with the launch
 ros2 param get /picker arm_joints.names -->

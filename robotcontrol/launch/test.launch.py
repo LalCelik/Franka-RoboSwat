@@ -19,12 +19,20 @@ def generate_launch_description():
         #      executable="pick",
         #      parameters = [moveit_config.robot_description_semantic]
         #      )
+        # Node(package="robotcontrol",
+        #      executable="pick",
+        #      parameters=[
+        #          moveit_config.robot_description_semantic,
+        #          PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "configurations.yaml"]),
+        #          PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "planning_scene.yaml"]),
+        #          PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "robot_control.yaml"]),
+        #      ])
         Node(package="robotcontrol",
-             executable="pick",
-             parameters=[
-                 moveit_config.robot_description_semantic,
-                 PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "configurations.yaml"]),
-                 PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "planning_scene.yaml"]),
-                 PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "robot_control.yaml"]),
-             ])
+                     executable="mpi_tester",
+                     parameters=[
+                         moveit_config.robot_description_semantic,
+                         PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "configurations.yaml"]),
+                         PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "planning_scene.yaml"]),
+                         PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "robot_control.yaml"]),
+                     ])
         ])
