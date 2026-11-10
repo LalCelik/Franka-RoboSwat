@@ -17,6 +17,7 @@ import time
 import unittest
 from robotcontrol.motion_planning_interface import MotionPlanningInterface
 
+from geometry_msgs.msg import Pose, Point, Quaternion
 from launch import LaunchDescription
 from launch_ros.actions import Node
 import launch_testing
@@ -25,6 +26,7 @@ import launch_testing.markers
 from launch_testing_ros.actions import EnableRmwIsolation
 import pytest
 import rclpy
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.time import Time
 from std_srvs.srv import Empty
 from tf2_ros.buffer import Buffer
@@ -63,23 +65,33 @@ class TestPoseToPose(unittest.TestCase):
     def setUp(self):
         self.node = rclpy.create_node('test_pose_to_pose')
         self.mpi = MotionPlanningInterface(self.node)
+        self.executer = SingleThreadedExecutor()
+        self.executer.add_node(self.node)
 
     def tearDown(self):
+        self.executer.remove_node(self.node)
+        self.executer.shutdown()
         self.node.destroy_node()
 
-    def call_service(self, client, request):
-        deadline = time.monotonic() + 5.0
-        while not client.wait_for_service(timeout_sec=0.1):
-            self.assertLess(time.monotonic(), deadline, 'Simulation service unavailable')
+    def run_ros(self, coroutine):
+        task = self.executer.create_task(coroutine)
+        self.executer.spin_until_future_complete(task)
+        return task.result()
 
-        future = client.call_async(request)
-        rclpy.spin_until_future_complete(self.node, future, timeout_sec=5.0)
-        self.assertTrue(future.done(), 'Simulation service call timed out')
-        return future.result()
+    def test_pose_to_pose(self):
+        self.run_ros(self._pose_to_pose())
+        
+    async def _pose_to_pose(self):
+        # Define goal pose
+        pose_to_pose_goal = Pose()
+        pose_to_pose_goal.position = Point()
+        pose_to_pose_goal.position.x = 0.0
+        pose_to_pose_goal.position.y = 0.6
+        pose_to_pose_goal.position.z = 0.4
+        pose_to_pose_goal.orientation = Quaternion()
 
-    async def test_brick(self):
         await self.mpi.go_to_ready()
-        pose_to_pose_traj = await self.mpi.plan(start=None, goal=self.pose_to_pose_goal, cartesian=False)
+        pose_to_pose_traj = await self.mpi.plan(start=None, goal=pose_to_pose_goal, cartesian=False)
         goal_handle, result_response = await self.mpi.execute(pose_to_pose_traj)
 
         if not goal_handle.accepted:
@@ -88,7 +100,7 @@ class TestPoseToPose(unittest.TestCase):
         status = result_response.status
 
         curr_pose = self.mpi.get_fk()
-        self.assertEqual(curr_pose, self.pose_to_pose_goal, "Current pose matches the goal")
+        self.assertEqual(curr_pose, pose_to_pose_goal, "Current pose matches the goal")
         self.assertEqual(status, 1, "Pose to pose execution succeeded")   
 
 
@@ -96,3 +108,12 @@ class TestPoseToPose(unittest.TestCase):
 class TestSimulationShutdown(unittest.TestCase):
     def test_exit_codes(self, proc_info):
         launch_testing.asserts.assertExitCodes(proc_info)
+
+
+
+# try:
+#     planning
+# except:
+#     self.node.get_logger().error("Print error code")
+# finally:
+#     return (empty trajectory)
