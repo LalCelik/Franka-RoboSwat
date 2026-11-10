@@ -1,5 +1,9 @@
 """
 Class controlling the motion planning, part of the MotionPlanningInterface
+
+ACTION CLIENTS:
+  + move_action (MoveGroup): Action client for planning robot motion.
+  + execute_trajectory (ExecuteTrajectory): Action client for executing planned trajectories.
 """
 
 from geometry_msgs.msg import Point, PoseStamped, Quaternion, Pose
@@ -10,7 +14,7 @@ import rclpy.parameter
 from rclpy.action import ActionClient
 from moveit_msgs.action import MoveGroup, ExecuteTrajectory
 from sensor_msgs.msg import JointState
-from moveit_msgs.msg import JointConstraint, PlanningOptions, Constraints, RobotState
+from moveit_msgs.msg import JointConstraint, Constraints, RobotState
 from moveit_msgs.srv import GetPositionIK, GetPositionFK, GetCartesianPath
 from moveit_msgs.msg import PositionIKRequest
 from .robot_state import RobotState
@@ -25,7 +29,28 @@ from .robot_state import RobotState
 
 # TODO: Error hanlding  for action clients and service calls
 
+# TODO: In cartesian path planning
+    #if at start position: plan one path
+    #if not at start position: plan path to start position, then plan path to goal position
+
+# TODO: Where to put the named configurations? Should we put in yaml or hard code or something else?
+
+# TODO: Lal and danish ran into same issue where the robot plans but can't execute because start_pose is too far from current pose
+
+# Questions for Matt:
+    # 1. Should we always plan to the start position before planning a cartesian path? No, don't need to...
+    # 2. What is the recommended way to handle named configurations? SRDF, YAML or hard code? Use name field in Constraint
+    # 3. How to handle gripper states within the motion planning interface? Motion planner should handle gripper
+    # 4. How to set max cartesian step size and speed? These don't realy matter...
+
 class MotionPlanner():
+    """
+    Class for controlling the motion planning of the robot.
+
+    Attributes:
+        node (rclpy.node.Node): The ROS2 node used for communication with action servers and service clients.
+    """
+
     def __init__(self, node):
         self.node = node
         # self.declare_parameters()
@@ -89,8 +114,12 @@ class MotionPlanner():
         self.joint_tol = 0.0001                 # TODO what to put here?
         self.joint_weight = 1.0                 # TODO what to put here?
 
+        # Avg traj time = 3 sec -> control freq = 1000 Hz -> 1 tick / ms -> 2m bound box / 3000 total ticks = 0.66e-3 m/tick
+        self.cart_max_step_size = 0.66e-3
+        self.max_cartesian_speed = 1e-2  # TODO: What to put here? Matt said it doesn't matter...
+
     def subscriber_callback(self, msg):
-        self.current_jointstates = msg # TODO may need to make these individual
+        self.current_jointstates = msg # TODO Use RobotState for this
 
     # def declare_parameters(self):
     #     for config in ['ready', 'extended', 'open', 'close']:
@@ -118,13 +147,22 @@ class MotionPlanner():
         return stamp_sec, stamp_nanosec, frame_id, name, position
 
     async def plan_config_to_config_path(self, goal_config, start_config = None, name_config = None):
-        """Plan and execute a path from any starting joint config to any goal joint config"""
+        """
+        Plan and execute a path from any starting joint config to any goal joint config
+
+        Args:
+            goal_config (JointState): The target joint configuration as a JointState message.
+            start_config (JointState, optional): The starting joint configuration as a JointState message. If None, uses the current joint states.
+        Returns:
+            The planned path as a response from the MoveGroup action server.
+        """
         #start config and goal_config on the JointState form
         goal_msg = MoveGroup.Goal()
 
         # Setting up the Working Parameters
         goal_msg.request.workspace_parameters.header.stamp = self.node.get_clock().now().to_msg()
         goal_msg.request.workspace_parameters.header.frame_id = 'base'
+        goal_msg.planning_options.plan_only = True
 
         goal_msg.request.workspace_parameters.min_corner.x = -1.0
         goal_msg.request.workspace_parameters.min_corner.y = -1.0
@@ -177,20 +215,23 @@ class MotionPlanner():
         goal_msg.request.max_velocity_scaling_factor=0.1
         goal_msg.request.max_acceleration_scaling_factor=0.1
 
-        self.node.get_logger().info(f"Goal Message {goal_msg}")
-        # self.node.moveGroup_action_client.wait_for_server()
+        self.node.moveGroup_action_client.wait_for_server()
 
         self._future = await self.node.moveGroup_action_client.send_goal_async(goal_msg)
-        return self._future
+        result = (await self._future.get_result_async()).result
+
+        return result.planned_trajectory
             
     async def plan_to_pose_path(self, position=None, orientation=None, start_config=None):
         """
         Plan a path to any Cartisian pose.
 
         Args:
-            position (Point) (optional): Goal end effector position
-            orientation (Quaternion) (optional): Goal end effector orientation
-            start_config (JointState) (optional): JointState object of starting configuration. Uses current if not specified.
+            position (Point, optional): Goal end effector position
+            orientation (Quaternion, optional): Goal end effector orientation
+            start_config (JointState, optional): JointState object of starting configuration. Uses current if not specified.
+        Returns:
+            The planned path as a response from the MoveGroup action server.
         """
         stamp = self.node.get_clock().now().to_msg()
         goal_position = Point()
@@ -212,11 +253,18 @@ class MotionPlanner():
             # TODO: Merge conflict - use FK to get current orientation :(
             # If not given orientation command move to goal position
             goal_position = position
-            goal_orientation = Quaternion()
-            goal_orientation.x = 0.0
-            goal_orientation.y = 0.0
-            goal_orientation.z = 0.0
-            goal_orientation.w = 1.0
+
+            fk_request = GetPositionFK.Request()
+            fk_request.header.stamp = stamp
+            fk_request.fk_link_names = self.node.link_names
+            fk_request.robot_state.joint_state.header.stamp = stamp
+            fk_request.robot_state.joint_state.name = self.node.joint_names
+            fk_request.robot_state.joint_state.position = start_joint_positions
+            response = await self.fk_client.call_async(fk_request)
+            goal_orientation.x = response.pose_stamped[-1].pose.orientation.x
+            goal_orientation.y = response.pose_stamped[-1].pose.orientation.y
+            goal_orientation.z = response.pose_stamped[-1].pose.orientation.z
+            goal_orientation.w = response.pose_stamped[-1].pose.orientation.w
         else:
             goal_position = position
             goal_orientation = orientation
@@ -229,7 +277,9 @@ class MotionPlanner():
         # Use plan_config_to_config_path
         self.node.get_logger().info(f"Goal config {goal_config}")
         self.node.get_logger().info(f"Start config {start_config}")
-        await self.plan_config_to_config_path(goal_config, start_config)
+
+        planned_trajectory = await self.plan_config_to_config_path(goal_config, start_config=start_config)
+        return planned_trajectory
 
     async def plan_cartesian_path(self, start_pose, goal_pose):
         """
@@ -238,6 +288,8 @@ class MotionPlanner():
         Args:
             start_pose (Pose): The starting pose of the end-effector
             goal_pose (Pose): The desired goal pose of the end-effector
+        Returns:
+            The planned Cartesian path as a response from the Cartesian path service.
         """
         
         # Use IK to get the start state for the Cartesian path
@@ -248,13 +300,13 @@ class MotionPlanner():
         start_msg.group_name = 'fer_arm'
 
         # Seed IK with starting config
-        seed = JointState()
-        seed.header.stamp = stamp
-        seed.name = self.node.joint_names
-        # seed.position = start_joint_positions     # TODO what to use for Cartesian path start state
-        seed_state = RobotState()
-        seed_state.joint_state = seed
-        start_msg.robot_state = seed_state
+        # seed = JointState()
+        # seed.header.stamp = stamp
+        # seed.name = self.node.joint_names
+        # # seed.position = start_joint_positions     # TODO what to use for Cartesian path start state
+        # seed_state = RobotState()
+        # seed_state.joint_state = seed
+        # start_msg.robot_state = seed_state
         
         # start_msg.ik_link_name = 'fer_link8'
 
@@ -268,11 +320,13 @@ class MotionPlanner():
         # Use the Cartesian path service to plan the path
         request = GetCartesianPath.Request()
         request.header.frame_id = 'base'
-        request.start_state = start_config
+        request.group_name = 'fer_arm'
+        request.start_state.joint_state = start_config
         request.waypoints = [goal_pose]
+        request.max_step = self.cart_max_step_size
+        request.max_cartesian_speed = self.max_cartesian_speed
         future_response = await self.cart_client.call_async(request)
-
-        self.execute_trajectory(future_response.solution)
+        return future_response.solution
 
     async def plan_path_config(self, start_pose, named_config):
     
@@ -346,9 +400,17 @@ class MotionPlanner():
         await self.plan_config_to_config_path(goal_config, start_config, named_config)
         
     async def execute_trajectory(self, trajectory):
+        """
+        Execute a given trajectory using the robot's action client.
+
+        Args:
+            trajectory (RobotTrajectory): The trajectory to be executed.
+        Returns:
+            The future response from the action client.
+        """
         goal = ExecuteTrajectory.Goal()
         goal.trajectory = trajectory
-        future = self.node.executeTrajectory_action_client.send_goal_async(goal)
+        future = await self.node.executeTrajectory_action_client.send_goal_async(goal)
         return future
         
 
