@@ -174,6 +174,10 @@ class PlanningScene:
         for obj_name in self.scene_objects:
             if not obj_name: 
                 continue
+            # if not self.node.has_parameter(f'scene.{obj_name}.size') and self.node.has_parameter(f'scene.{obj_name}.position'):
+            #     size = self.node.declare_parameter(f'scene.{obj_name}.size', [0.1, 0.1, 0.1]).value
+            #     position = self.node.declare_parameter(f'scene.{obj_name}.position', [0.0, 0.0, 0.0]).value
+
             size = self.node.declare_parameter(f'scene.{obj_name}.size', [0.1, 0.1, 0.1]).value
             position = self.node.declare_parameter(f'scene.{obj_name}.position', [0.0, 0.0, 0.0]).value
 

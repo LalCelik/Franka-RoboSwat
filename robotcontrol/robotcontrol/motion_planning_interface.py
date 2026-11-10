@@ -6,6 +6,11 @@ from .robot_state import RobotState
 from .motion_planner import MotionPlanner
 from .planning_scene import PlanningScene
 
+# Bug fixes
+# Needed to return planned trajectory from plan to named config
+# Needed to actually execute trajectory for named config planning helpers
+# Do not need to do IK in 'hand' planning group because the links have no pose. Needs to use arm IK still
+
 class MotionPlanningInterface():
 
     def __init__(self, node):
@@ -19,23 +24,26 @@ class MotionPlanningInterface():
         self.arm_joints = self.node.get_parameter('arm_joints.names').value
         self.hand_joints = self.node.get_parameter('hand_joints.names').value
 
+        self.hand_link_names = self.node.get_parameter('hand_link_names').value
         self.link_names = self.node.get_parameter('link_names').value
         self.node.link_names = self.link_names
+        self.node.hand_link_names = self.hand_link_names
 
-        self.state = RobotState(node)       # Must create first
+        self.state = RobotState(node)
         self.scene = PlanningScene(node)
 
         self.planner = MotionPlanner(node, self.state)
 
     def declare_parameters(self):
         for config in ['ready', 'extended', 'open', 'close']:
+            # if not self.node.has_parameter(name): 
             self.node.declare_parameter(f'{config}.group_name', '')
             self.node.declare_parameter(f'{config}.names', [''])
             self.node.declare_parameter(f'{config}.positions', [0.0])
-
         self.node.declare_parameter('arm_joints.names', [''])
         self.node.declare_parameter('hand_joints.names', [''])
         self.node.declare_parameter('link_names', [''])
+        self.node.declare_parameter('hand_link_names', [''])
 
     # def load_scene(self, obj_dict):
     #     """
@@ -52,23 +60,31 @@ class MotionPlanningInterface():
 
     async def open_gripper(self):
         """Open the gripper."""
-        start_pose = await self.ik(pose=None, group_name="hand", link_names=self.link_names)
-        self.planner.plan_path_config(start_pose, "open")
+        start_pose = (await self.get_fk(config=None))[-1].pose
+        traj = await self.planner.plan_path_config(start_pose, "open")
+        await self.execute(traj)
+        # self.node.get_logger().info(f"open gripper future: {traj}")
 
     async def close_gripper(self):
         """Close the gripper."""
-        start_pose = await self.ik(pose=None, group_name="hand", link_names=self.link_names)
-        self.planner.plan_path_config(start_pose, "close")
+        start_pose = (await self.get_fk(config=None))[-1].pose
+        traj = await self.planner.plan_path_config(start_pose, "close")
+        await self.execute(traj)
+        # self.node.get_logger().info(f"close gripper future: {traj}")
 
     async def ready(self):
         """Move to ready position."""
-        start_pose = await self.ik(pose=None, group_name="fer_arm", link_names=self.link_names)
-        self.planner.plan_path_config(start_pose, "ready")
+        start_pose = (await self.get_fk(config=None))[-1].pose
+        traj = await self.planner.plan_path_config(start_pose, "ready")
+        await self.execute(traj)
+        # self.node.get_logger().info(f"ready future: {traj}")
 
     async def extended(self):
         """Close the gripper."""
-        start_pose = await self.ik(pose=None, group_name="fer_arm", link_names=self.link_names)
-        self.planner.plan_path_config(start_pose, "extended")
+        start_pose = (await self.get_fk(config=None))[-1].pose
+        traj = await self.planner.plan_path_config(start_pose, "extended")
+        await self.execute(traj)
+        # self.node.get_logger().info(f"extended future: {traj}")
 
     async def execute(self, trajectory):
         """Execute a given trajectory"""
@@ -117,11 +133,11 @@ class MotionPlanningInterface():
         await self.scene.detach_box(name)
         self.node.get_logger().info(f"Object dettached: {name}")
 
-    async def get_ik(self, pose):
-        return (await self.state.getIK(pose, group_name="fer_arm", link_names=self.link_names))
+    async def get_ik(self, pose, group_name):
+        return (await self.state.getIK(pose, group_name, link_names=self.link_names))
 
     async def get_fk(self, config):
-        return (await self.state.getIK(config, link_names=self.link_names))
+        return (await self.state.getFK(config, link_names=self.link_names))
 
     def awesome():
         print('awesome') # yay

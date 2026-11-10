@@ -60,8 +60,8 @@ class Picker(Node):
         # future = await self.motion_planner.execute_trajectory(plan)
 
         #Load the scene defined in yaml
-        await self.motion_interface.scene.load_scene()
-        self.get_logger().info("loaded scene")
+        # await self.motion_interface.scene.load_scene()
+        # self.get_logger().info("loaded scene")
 
         position = Point()
         position.x = 0.6
@@ -96,38 +96,39 @@ class Picker(Node):
         # goal.orientation.w = 1.0
         # plan_2 = await self.motion_planner.plan_cartesian_path(start, goal)
         # future_2 = await self.motion_planner.execute_trajectory(plan_2)
-        pose1 = Pose()
-        pose1.position.x = 0.5
-        pose1.position.y = 0.0
-        pose1.position.z = 0.5
-        pose1.orientation.x = 0.0
-        pose1.orientation.y = 0.0
-        pose1.orientation.z = 0.0
-        pose1.orientation.w = 1.0
+        # pose1 = Pose()
+        # pose1.position.x = 0.5
+        # pose1.position.y = 0.0
+        # pose1.position.z = 0.5
+        # pose1.orientation.x = 0.0
+        # pose1.orientation.y = 0.0
+        # pose1.orientation.z = 0.0
+        # pose1.orientation.w = 1.0
 
-        pose2 = Pose()
-        pose2.position.x = -0.5
-        pose2.position.y = 0.0
-        pose2.position.z = -0.5
-        pose2.orientation.x = 0.0
-        pose2.orientation.y = 0.0
-        pose2.orientation.z = 0.0
-        pose2.orientation.w = 1.0
+        # pose2 = Pose()
+        # pose2.position.x = -0.5
+        # pose2.position.y = 0.0
+        # pose2.position.z = -0.5
+        # pose2.orientation.x = 0.0
+        # pose2.orientation.y = 0.0
+        # pose2.orientation.z = 0.0
+        # pose2.orientation.w = 1.0
 
-        planning_sceneADD = await self.motion_interface.scene.add_box("box", [0.1, 0.1, 0.1], pose1)
-        await self.motion_interface.scene.add_box("box1", [0.1, 0.1, 0.1], pose2)
+        # planning_sceneADD = await self.motion_interface.scene.add_box("box", [0.1, 0.1, 0.1], pose1)
+        # await self.motion_interface.scene.add_box("box1", [0.1, 0.1, 0.1], pose2)
 
-        attach_box = await self.motion_interface.scene.attach_box("box")
-        await self.motion_interface.scene.attach_box("box1")
+        # attach_box = await self.motion_interface.scene.attach_box("box")
+        # await self.motion_interface.scene.attach_box("box1")
 
-        detach_box = await self.motion_interface.scene.detach_box("box")
-        self.get_logger().info(f"detach_box: {detach_box}")
+        # detach_box = await self.motion_interface.scene.detach_box("box")
+        # self.get_logger().info(f"detach_box: {detach_box}")
 
         #load the scene from the yaml
-        await self.motion_interface.scene.load_scene()
-        self.get_logger().info("loaded scene")
-        return response
+        # await self.motion_interface.scene.load_scene()
+        # self.get_logger().info("loaded scene")
 
+        await self.motion_interface.open_gripper()
+        self.get_logger().info("gripper open")
         return response
 
 

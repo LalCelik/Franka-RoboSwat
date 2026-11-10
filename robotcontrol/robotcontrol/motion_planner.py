@@ -68,6 +68,8 @@ class MotionPlanner():
         self.hand_joints = self.node.get_parameter('hand_joints.names').value
         self.extended_group = self.node.get_parameter('extended.group_name').value
         self.open_group = self.node.get_parameter('open.group_name').value
+        # self.link_names = self.node.get_parameter('link_names').value
+
 
         # self.ready = {
         #     "joint1_val": 0.0,
@@ -116,7 +118,7 @@ class MotionPlanner():
 
         self.current_jointstates = JointState()
         self.num_joints = 7                     # TODO need to get  this dynamically?
-        self.joint_tol = 0.0001                 # TODO what to put here?
+        self.joint_tol = 0.01                 # TODO what to put here?
         self.joint_weight = 1.0                 # TODO what to put here?
 
         # Avg traj time = 3 sec -> control freq = 1000 Hz -> 1 tick / ms -> 2m bound box / 3000 total ticks = 0.66e-3 m/tick
@@ -261,17 +263,14 @@ class MotionPlanner():
             # If not given orientation command move to goal position
             goal_position = position
 
-            fk_request = GetPositionFK.Request()
-            fk_request.header.stamp = stamp
-            fk_request.fk_link_names = self.node.link_names
-            fk_request.robot_state.joint_state.header.stamp = stamp
-            fk_request.robot_state.joint_state.name = self.node.joint_names
-            fk_request.robot_state.joint_state.position = start_joint_positions
-            response = await self.fk_client.call_async(fk_request)
-            goal_orientation.x = response.pose_stamped[-1].pose.orientation.x
-            goal_orientation.y = response.pose_stamped[-1].pose.orientation.y
-            goal_orientation.z = response.pose_stamped[-1].pose.orientation.z
-            goal_orientation.w = response.pose_stamped[-1].pose.orientation.w
+            js = JointState()
+            js.position = start_joint_positions
+            response = await self.robot_state.getFK(js, self.node.link_names)
+
+            goal_orientation.x = response[-1].pose.orientation.x
+            goal_orientation.y = response[-1].pose.orientation.y
+            goal_orientation.z = response[-1].pose.orientation.z
+            goal_orientation.w = response[-1].pose.orientation.w
         else:
             goal_position = position
             goal_orientation = orientation
@@ -337,37 +336,14 @@ class MotionPlanner():
     async def plan_path_config(self, start_pose, named_config):
 
         stamp = self.node.get_clock().now().to_msg()
-    
-        # start_ik_request = GetPositionIK.Request()
-        # start_msg = start_ik_request.ik_request
 
-        # seed = JointState()
+        # Both the arm and hand named configs use the arm IK as starting pose
+        start_config = await self.robot_state.getIK(start_pose, self.extended_group, self.node.link_names)#, self.node.link_names[:-len(self.node.hand_link_names)])
+        # if(named_config == "ready" or named_config == "extended"):
+        # else:
+        #     start_config = await self.robot_state.getIK(start_pose, self.open_group, self.node.link_names[-len(self.node.hand_link_names):])
 
-        # # Seed IK with starting config
-        # stamp = self.node.get_clock().now().to_msg()
-        # seed.header.stamp = stamp
-        # # seed.position = start_joint_positions
-        # seed_state = RobotState()
-        # seed_state.joint_state = seed
-        # start_msg.robot_state = seed_state
-        
-        # # goal_msg.ik_link_name = 'fer_link8'
-
-        # start_msg.pose_stamped.header.stamp = stamp
-        # start_msg.pose_stamped.pose.position = start_pose.position
-        # start_msg.pose_stamped.pose.orientation = start_pose.orientation
-        
-        if(named_config == "ready" or named_config == "extended"):
-            future_response = await self.robot_state.getIK(start_pose, self.extended_group, None)
-            # start_msg.group_name = 'fer_arm'
-            # seed.name = self.node.joint_names
-        else:
-            future_response = await self.robot_state.getIK(start_pose, self.open_group, None)
-            # start_msg.group_name = 'hand'
-            # seed.name = ["fer_finger_joint1", "fer_finger_joint2"]
-
-        # future_response = await self.ik_client.call_async(start_ik_request)
-        start_config = future_response.solution.joint_state
+        # start_config = future_response.solution.joint_state
 
         goal_config = JointState()
 
@@ -396,7 +372,8 @@ class MotionPlanner():
             goal_config.name = self.hand_joints
             goal_config.position = self.close
 
-        await self.plan_config_to_config_path(goal_config, start_config, named_config)
+        planned_trajectory = (await self.plan_config_to_config_path(goal_config, start_config, named_config))
+        return planned_trajectory
         
     async def execute_trajectory(self, trajectory):
         """

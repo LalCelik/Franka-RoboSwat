@@ -29,6 +29,10 @@ class RobotState():
     async def getIK(self, pose, group_name, link_names=None):
         """
         pose: end effector pose, must be in Pose() format
+        args:
+            pose (Pose, optional): Desired end-effector pose
+        returns:
+            JointState: The joint configuration that reaches the given pose.
         """
         request = GetPositionIK.Request()
         ik = request.ik_request
@@ -48,17 +52,25 @@ class RobotState():
             return self.joint_state
 
     async def getFK(self, joint_states, link_names):
+        """
+        args:
+            joint_states: joint states to evaluate
+        returns:
+            pose: pose of each link requested
+        """
         request = GetPositionFK.Request()
+
+        if (joint_states is not None):
+            request.robot_state.joint_state = joint_states
+        else: 
+            request.robot_state.joint_state = self.joint_state
+            joint_states = self.joint_state
+        
         request.header.frame_id = joint_states.header.frame_id
         request.header.stamp = joint_states.header.stamp
         request.fk_link_names = link_names
         request.robot_state.joint_state.header.stamp = joint_states.header.stamp
         request.robot_state.joint_state.header.frame_id = joint_states.header.frame_id
-        # Robot configuration
-        if (joint_states is not None):
-            request.robot_state.joint_state = joint_states
-        else: 
-            request.robot_state.joint_state = self.joint_state
         future = (await self.FK_client.call_async(request))
         return future.pose_stamped
 
