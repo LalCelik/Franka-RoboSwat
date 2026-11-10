@@ -53,13 +53,13 @@ class RobotState():
         request.header.stamp = joint_states.header.stamp
         request.fk_link_names = link_names
         request.robot_state.joint_state.header.stamp = joint_states.header.stamp
-        request.robot_name.joint_state.header.frame_id = joint_states.header.frame_id
+        request.robot_state.joint_state.header.frame_id = joint_states.header.frame_id
         # Robot configuration
         if (joint_states is not None):
             request.robot_state.joint_state = joint_states
         else: 
             request.robot_state.joint_state = self.joint_state
-        future = await self.FK_client.call_async(request)
+        future = (await self.FK_client.call_async(request))
         return future.pose_stamped
 
     

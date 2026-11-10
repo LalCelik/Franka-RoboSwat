@@ -9,3 +9,5 @@ Call pick service CLI:
 
 `ros2 service call /pick std_srvs/srv/Empty`
 
+<!-- colcon build && ros2 launch robotcontrol test.launch.py -->
+

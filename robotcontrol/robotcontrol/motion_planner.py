@@ -98,7 +98,7 @@ class MotionPlanner():
     #             ("group_name", ''),
     #             ("names", ['']),
     #             ("positions", ['0.0'])
-    #         ])
+    #         ]) 
 
     def get_start_config(self, start_config):
         """Unload the starting configuration, or use current joint states if not given"""
@@ -199,24 +199,17 @@ class MotionPlanner():
         if position is None and orientation is None:
             raise RuntimeError('Path planning was requested without a position or orientation, must specify at least one!')
         elif position is None:
-            # If not given a position command, stay in the current position and change orientation
-            # TODO FK 
-            # fk_request = GetPositionFK.Request()
-            # fk_request.header.stamp = stamp
-            # fk_request.fk_link_names = self.node.link_names
-            # fk_request.robot_state.joint_state.header.stamp = stamp
-            # fk_request.robot_state.joint_state.name = self.node.joint_names
-            # fk_request.robot_state.joint_state.position = start_joint_positions
-            # response = await self.fk_client.call_async(fk_request)
-
-            response = await self.robot_state.getFK(start_joint_positions, self.node.link_names)
+            js = JointState()
+            js.position = start_joint_positions
+            response = await self.robot_state.getFK(js, self.node.link_names)
             
-            goal_position.x = response.pose_stamped[-1].pose.position.x
-            goal_position.y = response.pose_stamped[-1].pose.position.y
-            goal_position.z = response.pose_stamped[-1].pose.position.z
+            goal_position.x = response[-1].pose.position.x
+            goal_position.y = response[-1].pose.position.y
+            goal_position.z = response[-1].pose.position.z
             
             goal_orientation = orientation
         elif orientation is None:
+            # TODO: Merge conflict - use FK to get current orientation :(
             # If not given orientation command move to goal position
             goal_position = position
             goal_orientation = Quaternion()
@@ -233,32 +226,6 @@ class MotionPlanner():
         goal_pose.orientation = goal_orientation
         goal_config = await self.robot_state.getIK(goal_pose, 'fer_arm', self.node.link_names)
 
-        # # Use IK to get config of goal_pose
-        # goal_request = GetPositionIK.Request()
-        # goal_msg = goal_request.ik_request
-        # goal_msg.group_name = 'fer_arm'
-
-        # # Seed IK with starting config
-        # seed = JointState()
-        # seed.header.stamp = stamp
-        # seed.name = self.node.joint_names
-        # seed.position = start_joint_positions
-        # seed_state = RobotState()
-        # seed_state.joint_state = seed
-        # goal_msg.robot_state = seed_state
-        
-        # # goal_msg.ik_link_name = 'fer_link8'
-
-        # goal_msg.pose_stamped.header.stamp = stamp
-        # goal_msg.pose_stamped.pose.position = goal_position
-        # goal_msg.pose_stamped.pose.orientation = goal_orientation
-
-        # future_response = await self.ik_client.call_async(goal_request)
-        # self.node.get_logger().info(f'Goal config:\n{goal_config}')
-        # self.node.get_logger().info(f'IK error:\n{goal_config.error_code}')
-
-        # goal_config = ik_response.solution.joint_state
-
         # Use plan_config_to_config_path
         self.node.get_logger().info(f"Goal config {goal_config}")
         self.node.get_logger().info(f"Start config {start_config}")
@@ -272,7 +239,7 @@ class MotionPlanner():
             start_pose (Pose): The starting pose of the end-effector
             goal_pose (Pose): The desired goal pose of the end-effector
         """
-        pass
+        
         # Use IK to get the start state for the Cartesian path
         # TODO: Replace this with RobotState
         stamp = self.node.get_clock().now().to_msg()

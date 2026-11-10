@@ -55,7 +55,7 @@ class Picker(Node):
         orientation = Quaternion()
         self.get_logger().info(f'Position: {position}')
         self.get_logger().info(f'Quarternion: {orientation}')
-        await self.motion_planner.plan_to_pose_path(position)
+        await self.motion_planner.plan_to_pose_path(None, orientation)
         # start = Pose()
         # start.position = Point()
         # start.position.x = 0.6
