@@ -95,7 +95,7 @@ class MotionPlanningInterface():
         result = await goal_handle.get_result_async()
         if result.status != GoalStatus.STATUS_SUCCEEDED:
             raise RuntimeError(f"Ready trajectory did not succeed: {result.status}")
-        return goal_handle
+        return goal_handle, result
 
     async def plan(self, start=None, goal=None, cartesian=False):
         """
