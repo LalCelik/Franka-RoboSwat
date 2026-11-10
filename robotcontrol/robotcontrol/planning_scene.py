@@ -109,7 +109,7 @@ class PlanningScene:
 
         return future
 
-    def attach_box(self, name):
+    async def attach_box(self, name):
 
         if name not in self.collision_objs:
             self.node.get_logger().error(f"Collision object {name} not found")
@@ -131,8 +131,7 @@ class PlanningScene:
         request = ApplyPlanningScene.Request()
         request.scene = scene
 
-        future = self._applyscene_client.call_async(request)
-
+        future = await self._applyscene_client.call_async(request)
         return future
 
     async def detach_box(self, name):

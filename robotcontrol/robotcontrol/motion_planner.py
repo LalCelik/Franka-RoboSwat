@@ -19,6 +19,7 @@ from moveit_msgs.srv import GetPositionIK, GetPositionFK, GetCartesianPath
 from moveit_msgs.msg import PositionIKRequest
 from .robot_state import RobotState
 
+
 # TODO: Don't forget gripper
 # Gripper open: 0.035 | 0.035 for both fingers
 # Gripper close: 0.0 | 0.0 for both fingers
@@ -59,38 +60,42 @@ class MotionPlanner():
         self.node.declare_parameter('robot_description_semantic', "" )
         self.srdf_params = self.node.get_parameter('robot_description_semantic').value
 
-        # self.ready = self.node.get_parameter('ready.positions').value
-        # self.extended = self.node.get_parameter('extended.positions').value
-        # self.open = self.node.get_parameter('open.positions').value
-        # self.close = self.node.get_parameter('close.positions').value
+        self.ready = self.node.get_parameter('ready.positions').value
+        self.extended = self.node.get_parameter('extended.positions').value
+        self.open = self.node.get_parameter('open.positions').value
+        self.close = self.node.get_parameter('close.positions').value
+        self.arm_joints = self.node.get_parameter('arm_joints.names').value
+        self.hand_joints = self.node.get_parameter('hand_joints.names').value
+        self.extended_group = self.node.get_parameter('extended.group_name').value
+        self.open_group = self.node.get_parameter('open.group_name').value
 
-        self.ready = {
-            "joint1_val": 0.0,
-            "joint2_val": -0.7853981633974483,
-            "joint3_val": 0.0,
-            "joint4_val": -2.356194490192345,
-            "joint5_val": 0.0,
-            "joint6_val": 1.5707963267948966,
-            "joint7_val": 0.7853981633974483
-        }
+        # self.ready = {
+        #     "joint1_val": 0.0,
+        #     "joint2_val": -0.7853981633974483,
+        #     "joint3_val": 0.0,
+        #     "joint4_val": -2.356194490192345,
+        #     "joint5_val": 0.0,
+        #     "joint6_val": 1.5707963267948966,
+        #     "joint7_val": 0.7853981633974483
+        # }
 
-        self.extended = {
-            "joint1_val": 0.0,
-            "joint2_val": 0.0,
-            "joint3_val": 0.0,
-            "joint4_val": -0.1,
-            "joint5_val": 0.0,
-            "joint6_val": 1.5707963267948966,
-            "joint7_val": 0.7853981633974483
-        }
-        self.open = {
-            "joint1_val": 0.035,
-            "joint2_val": 0.035 
-        }
-        self.close = {
-            "joint1_val": 0.0,
-            "joint2_val": 0.0
-        }
+        # self.extended = {
+        #     "joint1_val": 0.0,
+        #     "joint2_val": 0.0,
+        #     "joint3_val": 0.0,
+        #     "joint4_val": -0.1,
+        #     "joint5_val": 0.0,
+        #     "joint6_val": 1.5707963267948966,
+        #     "joint7_val": 0.7853981633974483
+        # }
+        # self.open = {
+        #     "joint1_val": 0.035,
+        #     "joint2_val": 0.035 
+        # }
+        # self.close = {
+        #     "joint1_val": 0.0,
+        #     "joint2_val": 0.0
+        # }
     
         self.node.moveGroup_action_client = ActionClient(self.node, MoveGroup, 'move_action')
         self.node.executeTrajectory_action_client = ActionClient(self.node, ExecuteTrajectory, '/execute_trajectory')
@@ -118,16 +123,10 @@ class MotionPlanner():
         self.cart_max_step_size = 0.66e-3
         self.max_cartesian_speed = 1e-2  # TODO: What to put here? Matt said it doesn't matter...
 
+
     def subscriber_callback(self, msg):
         self.current_jointstates = msg # TODO Use RobotState for this
 
-    # def declare_parameters(self):
-    #     for config in ['ready', 'extended', 'open', 'close']:
-    #         self.node.declare_parametes(config,[
-    #             ("group_name", ''),
-    #             ("names", ['']),
-    #             ("positions", ['0.0'])
-    #         ]) 
 
     def get_start_config(self, start_config):
         """Unload the starting configuration, or use current joint states if not given"""
@@ -172,6 +171,13 @@ class MotionPlanner():
         goal_msg.request.workspace_parameters.max_corner.y = 1.0
         goal_msg.request.workspace_parameters.max_corner.z = 1.0
 
+        # #use the current position??
+        # if start_config is None:
+        #     goal_msg.request.start_state.is_diff = True
+        # else:
+        #     #set the entire start_state instead of doing it manually
+        #     goal_msg.request.start_state.joint_state = start_config
+
         stamp_sec, stamp_nanosec, frame_id, name, position = self.get_start_config(start_config)
         goal_msg.request.start_state.joint_state.header.stamp.sec = stamp_sec
         goal_msg.request.start_state.joint_state.header.stamp.nanosec = stamp_nanosec
@@ -183,7 +189,7 @@ class MotionPlanner():
         constraints = Constraints()
 
         if(name_config != "open" and name_config != "close"):
-            for i in range(self.num_joints):
+            for i in range(len(self.arm_joints)):
                 jc = JointConstraint()
                 jc.joint_name = goal_config.name[i]
                 jc.position = goal_config.position[i]
@@ -192,7 +198,7 @@ class MotionPlanner():
                 jc.weight = self.joint_weight
                 constraints.joint_constraints.append(jc)
         else:
-            for i in range(2):
+            for i in range(len(self.hand_joints)):
                 jc = JointConstraint()
                 jc.joint_name = goal_config.name[i]
                 jc.position = goal_config.position[i]
@@ -274,10 +280,6 @@ class MotionPlanner():
         goal_pose.orientation = goal_orientation
         goal_config = await self.robot_state.getIK(goal_pose, 'fer_arm', self.node.link_names)
 
-        # Use plan_config_to_config_path
-        self.node.get_logger().info(f"Goal config {goal_config}")
-        self.node.get_logger().info(f"Start config {start_config}")
-
         planned_trajectory = await self.plan_config_to_config_path(goal_config, start_config=start_config)
         return planned_trajectory
 
@@ -315,7 +317,10 @@ class MotionPlanner():
         start_msg.pose_stamped.pose.orientation = start_pose.orientation
 
         future_response = await self.ik_client.call_async(start_request)
-        start_config = future_response.solution.joint_state
+
+        #should this return a response since response is the joint state?
+        start_config = future_response
+        # start_config = future_response.solution.joint_state
 
         # Use the Cartesian path service to plan the path
         request = GetCartesianPath.Request()
@@ -329,13 +334,13 @@ class MotionPlanner():
         return future_response.solution
 
     async def plan_path_config(self, start_pose, named_config):
+
+        stamp = self.node.get_clock().now().to_msg()
     
         # start_ik_request = GetPositionIK.Request()
         # start_msg = start_ik_request.ik_request
 
         # seed = JointState()
-
-        
 
         # # Seed IK with starting config
         # stamp = self.node.get_clock().now().to_msg()
@@ -352,11 +357,11 @@ class MotionPlanner():
         # start_msg.pose_stamped.pose.orientation = start_pose.orientation
         
         if(named_config == "ready" or named_config == "extended"):
-            future_response = await self.robot_state.getIK(start_pose, 'fer_arm', None)
+            future_response = await self.robot_state.getIK(start_pose, self.extended_group, None)
             # start_msg.group_name = 'fer_arm'
             # seed.name = self.node.joint_names
         else:
-            future_response = await self.robot_state.getIK(start_pose, 'hand', None)
+            future_response = await self.robot_state.getIK(start_pose, self.open_group, None)
             # start_msg.group_name = 'hand'
             # seed.name = ["fer_finger_joint1", "fer_finger_joint2"]
 
@@ -369,37 +374,26 @@ class MotionPlanner():
             goal_config = JointState()
             goal_config.header.stamp = stamp
             goal_config.header.frame_id = 'base'
-            goal_config.name = self.node.joint_names
-            goal_config.position = [self.ready["joint1_val"], 
-                                     self.ready["joint2_val"],
-                                     self.ready["joint3_val"],
-                                     self.ready["joint4_val"],
-                                     self.ready["joint5_val"],
-                                     self.ready["joint6_val"],
-                                     self.ready["joint7_val"]]
+            goal_config.name = self.arm_joints
+            goal_config.position = self.ready
+
         elif(named_config == 'extended'):
             goal_config.header.stamp = stamp
             goal_config.header.frame_id = 'base'
-            goal_config.name = self.node.joint_names
-            goal_config.position = [self.extended["joint1_val"], 
-                                     self.extended["joint2_val"],
-                                     self.extended["joint3_val"],
-                                     self.extended["joint4_val"],
-                                     self.extended["joint5_val"],
-                                     self.extended["joint6_val"],
-                                     self.extended["joint7_val"]]
+            goal_config.name = self.arm_joints
+            goal_config.position = self.extended
+
         elif(named_config == 'open'):
             goal_config.header.stamp = stamp
             goal_config.header.frame_id = 'base'
-            goal_config.name = ['fer_finger_joint1', 'fer_finger_joint2']
-            goal_config.position = [self.open["joint1_val"], 
-                                     self.open["joint2_val"]]
+            goal_config.name = self.hand_joints
+            goal_config.position = self.open
+
         elif(named_config == 'close'):
             goal_config.header.stamp = stamp
             goal_config.header.frame_id = 'base'
-            goal_config.name = ['fer_finger_joint1', 'fer_finger_joint2']
-            goal_config.position = [self.close["joint1_val"], 
-                                     self.close["joint2_val"]]
+            goal_config.name = self.hand_joints
+            goal_config.position = self.close
 
         await self.plan_config_to_config_path(goal_config, start_config, named_config)
         

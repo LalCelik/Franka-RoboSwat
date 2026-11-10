@@ -9,14 +9,33 @@ from .planning_scene import PlanningScene
 class MotionPlanningInterface():
 
     def __init__(self, node):
+
         self.node = node
-        self.link_names = self.node.link_names
+        self.declare_parameters()
+        self.ready = self.node.get_parameter('ready.positions').value
+        self.extended = self.node.get_parameter('extended.positions').value
+        self.open = self.node.get_parameter('open.positions').value
+        self.close = self.node.get_parameter('close.positions').value
+        self.arm_joints = self.node.get_parameter('arm_joints.names').value
+        self.hand_joints = self.node.get_parameter('hand_joints.names').value
+
+        self.link_names = self.node.get_parameter('link_names').value
+        self.node.link_names = self.link_names
+
         self.state = RobotState(node)       # Must create first
         self.scene = PlanningScene(node)
-        self.planner = MotionPlanner(node, self.state)
-        pass
 
-    # TODO link names passed in here self.node.declareparameter\
+        self.planner = MotionPlanner(node, self.state)
+
+    def declare_parameters(self):
+        for config in ['ready', 'extended', 'open', 'close']:
+            self.node.declare_parameter(f'{config}.group_name', '')
+            self.node.declare_parameter(f'{config}.names', [''])
+            self.node.declare_parameter(f'{config}.positions', [0.0])
+
+        self.node.declare_parameter('arm_joints.names', [''])
+        self.node.declare_parameter('hand_joints.names', [''])
+        self.node.declare_parameter('link_names', [''])
 
     def load_scene(self, obj_dict):
         """

@@ -9,5 +9,5 @@ Call pick service CLI:
 
 `ros2 service call /pick std_srvs/srv/Empty`
 
-<!-- colcon build && ros2 launch robotcontrol test.launch.py -->
-
+<!-- to check if there are errors with the launch
+ros2 param get /picker arm_joints.names -->

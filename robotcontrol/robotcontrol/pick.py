@@ -19,8 +19,11 @@ from std_srvs.srv import Empty
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from sensor_msgs.msg import JointState
 
-from robotcontrol.motion_planner import MotionPlanner
-from robotcontrol.planning_scene import PlanningScene
+# from robotcontrol.motion_planner import MotionPlanner
+# from robotcontrol.planning_scene import PlanningScene
+# from robotcontrol.robot_state import RobotState
+
+from robotcontrol.motion_planning_interface import MotionPlanningInterface
 
 def d2r(deg):
     """Convert degrees to radians."""
@@ -36,10 +39,15 @@ class Picker(Node):
         self.callback_group = MutuallyExclusiveCallbackGroup()
         self.pick_srv = self.create_service(Empty, "pick", self.pick_callback, callback_group = self.callback_group)
 
-        self.motion_planner = MotionPlanner(self)
-        self.planningscene = PlanningScene(self)
-        self.joint_names = ["fer_joint1", "fer_joint2", "fer_joint3", "fer_joint4", "fer_joint5", "fer_joint6", "fer_joint7"]
-        self.link_names = ["fer_link0", "fer_link1", "fer_link2", "fer_link3", "fer_link4", "fer_link5", "fer_link6", "fer_link7", "fer_link8"]
+        self.motion_interface = MotionPlanningInterface(self)
+        # self.robot_state = RobotState(self)
+        # self.motion_planner = MotionPlanner(self, self.robot_state)
+        # self.planningscene = PlanningScene(self)
+
+        #this
+        # self.joint_names = ["fer_joint1", "fer_joint2", "fer_joint3", "fer_joint4", "fer_joint5", "fer_joint6", "fer_joint7"]
+        # self.link_names = ["fer_link0", "fer_link1", "fer_link2", "fer_link3", "fer_link4", "fer_link5", "fer_link6", "fer_link7", "fer_link8"]
+
         self.num_joints = 7    # TODO: Get dynamically
 
     async def pick_callback(self, request, response):
@@ -58,10 +66,8 @@ class Picker(Node):
         orientation = Quaternion()
         self.get_logger().info(f'Position: {position}')
         self.get_logger().info(f'Quarternion: {orientation}')
-        plan_1 = await self.motion_planner.plan_to_pose_path(position=position, orientation=orientation)
-        future_1 = await self.motion_planner.execute_trajectory(plan_1)
-
-        
+        plan_1 = await self.motion_interface.planner.plan_to_pose_path(position=position, orientation=orientation)
+        future_1 = await self.motion_interface.planner.execute_trajectory(plan_1)
 
         # start = Pose()
         # start.position = Point()
@@ -104,14 +110,13 @@ class Picker(Node):
         pose2.orientation.z = 0.0
         pose2.orientation.w = 1.0
 
-        planning_sceneADD = await self.planningscene.add_box("box", [0.1, 0.1, 0.1], pose1)
-        await self.planningscene.add_box("box1", [0.1, 0.1, 0.1], pose2)
-        
-        # planning_sceneREMOVE = await self.planningscene.remove_box("box")
-        attach_box = await self.planningscene.attach_box("box")
-        await self.planningscene.attach_box("box1")
-        
-        detach_box = await self.planningscene.detach_box("box")
+        planning_sceneADD = await self.motion_interface.scene.add_box("box", [0.1, 0.1, 0.1], pose1)
+        await self.motion_interface.scene.add_box("box1", [0.1, 0.1, 0.1], pose2)
+
+        attach_box = await self.motion_interface.scene.attach_box("box")
+        await self.motion_interface.scene.attach_box("box1")
+
+        detach_box = await self.motion_interface.scene.detach_box("box")
         self.get_logger().info(f"detach_box: {detach_box}")
 
         return response
