@@ -51,11 +51,6 @@ class Picker(Node):
         self.num_joints = 7    # TODO: Get dynamically
 
     async def pick_callback(self, request, response):
-        await self.motion_interface.scene.load_scene()
-        self.get_logger().info("loaded scene")
-        return response
-
-    async def pick_callback1(self, request, response):
         # pick up object
         # goal_config = JointState()
         # goal_config.header.stamp = self.get_clock().now().to_msg()
@@ -66,6 +61,7 @@ class Picker(Node):
 
         #Load the scene defined in yaml
         await self.motion_interface.scene.load_scene()
+        self.get_logger().info("loaded scene")
 
         position = Point()
         position.x = 0.6
