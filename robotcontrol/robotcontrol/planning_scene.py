@@ -8,6 +8,7 @@ from moveit_msgs.srv import ApplyPlanningScene
 from moveit_msgs.msg import PlanningScene as PlanningSceneMsg
 from moveit_msgs.msg import PlanningSceneWorld
 from moveit_msgs.msg import AttachedCollisionObject
+from geometry_msgs.msg import Pose
 
 """
 SERVICE
@@ -63,6 +64,7 @@ class PlanningScene:
 
         self.frame = "base"
         self.collision_objs = {}
+        self.scene_objects = self.node.declare_parameter('scene.objects', ['']).value
 
     async def add_box(self, name, size, pose):  # add object
         obj = CollisionObject()
@@ -167,3 +169,19 @@ class PlanningScene:
     #         self.node.get_logger().info("Planning scene updated!")
     #     else:
     #         self.node.get_logger().error("Planning scene update failed!")
+
+    async def load_scene(self):
+        for obj_name in self.scene_objects:
+            if not obj_name: 
+                continue
+            size = self.node.declare_parameter(f'scene.{obj_name}.size', [0.1, 0.1, 0.1]).value
+            position = self.node.declare_parameter(f'scene.{obj_name}.position', [0.0, 0.0, 0.0]).value
+
+            pose = Pose()
+            pose.position.x = position[0]
+            pose.position.y = position[1]
+            pose.position.z = position[2]
+            pose.orientation.w = 1.0
+
+            await self.add_box(obj_name, size, pose)
+

@@ -37,15 +37,18 @@ class MotionPlanningInterface():
         self.node.declare_parameter('hand_joints.names', [''])
         self.node.declare_parameter('link_names', [''])
 
-    def load_scene(self, obj_dict):
-        """
-        Initializing the scene at the beginning of the node
-        val = (pose, size)
-        pose is type Pose -> Pose[] primitive_poses 
-        size is type tuple -> dimentions float64[]
-        """
-        for (key, val) in obj_dict.items():
-            self.scene.add_box(key, val[0], val[1])
+    # def load_scene(self, obj_dict):
+    #     """
+    #     Initializing the scene at the beginning of the node
+    #     val = (pose, size)
+    #     pose is type Pose -> Pose[] primitive_poses 
+    #     size is type tuple -> dimentions float64[]
+    #     """
+    #     for (key, val) in obj_dict.items():
+    #         self.scene.add_box(key, val[0], val[1])
+
+    async def load_scene(self):
+        await self.scene.load_scene()
 
     async def open_gripper(self):
         """Open the gripper."""

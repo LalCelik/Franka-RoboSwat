@@ -51,6 +51,11 @@ class Picker(Node):
         self.num_joints = 7    # TODO: Get dynamically
 
     async def pick_callback(self, request, response):
+        await self.motion_interface.scene.load_scene()
+        self.get_logger().info("loaded scene")
+        return response
+
+    async def pick_callback1(self, request, response):
         # pick up object
         # goal_config = JointState()
         # goal_config.header.stamp = self.get_clock().now().to_msg()
@@ -58,6 +63,9 @@ class Picker(Node):
         # goal_config.position = [d2r(119), d2r(51), d2r(-112), d2r(-110), d2r(59), d2r(84), d2r(160) ]
         # plan = await self.motion_planner.plan_config_to_config_path(goal_config)
         # future = await self.motion_planner.execute_trajectory(plan)
+
+        #Load the scene defined in yaml
+        await self.motion_interface.scene.load_scene()
 
         position = Point()
         position.x = 0.6
@@ -118,6 +126,11 @@ class Picker(Node):
 
         detach_box = await self.motion_interface.scene.detach_box("box")
         self.get_logger().info(f"detach_box: {detach_box}")
+
+        #load the scene from the yaml
+        await self.motion_interface.scene.load_scene()
+        self.get_logger().info("loaded scene")
+        return response
 
         return response
 

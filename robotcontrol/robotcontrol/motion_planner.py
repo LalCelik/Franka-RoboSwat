@@ -209,6 +209,7 @@ class MotionPlanner():
 
         goal_msg.request.goal_constraints = [constraints]
 
+        #this is making it move randomly
         goal_msg.request.pipeline_id = 'ompl'
 
         if name_config == "ready" or name_config == "extended" or name_config == None:

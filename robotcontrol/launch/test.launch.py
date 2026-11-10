@@ -15,8 +15,15 @@ def generate_launch_description():
              parameters = [moveit_config.planning_pipelines, moveit_config.robot_description_kinematics],
             #  remappings = [("/move_action", "/viz/move_action")]
              ),
+        # Node(package="robotcontrol",
+        #      executable="pick",
+        #      parameters = [moveit_config.robot_description_semantic]
+        #      )
         Node(package="robotcontrol",
              executable="pick",
-             parameters = [moveit_config.robot_description_semantic]
-             )
+             parameters=[
+                 moveit_config.robot_description_semantic,
+                 PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "configurations.yaml"]),
+                 PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "planning_scene.yaml"]),
+             ])
         ])
