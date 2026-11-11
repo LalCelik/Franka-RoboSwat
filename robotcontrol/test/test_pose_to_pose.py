@@ -106,11 +106,14 @@ class TestPlanning(unittest.TestCase):
 
     def test_pose_to_pose(self, launch_service, proc_output):
         async def run_test():
+            # Wait 10 seconds for RViz to fully load
+            self.node.get_logger().info('Waiting 60 seconds for RViz to fully load...')
+            await self._sleep(10.0)
+
             ready_traj = await self.mpi.move_to_named_config('ready')
             self.node.get_logger().info(f'Ready trajectory: {ready_traj}')
-            # self.assertIsNotNone(ready_traj)
-            # self.assertGreater(len(ready_traj.joint_trajectory.points), 0)
-
+            self.assertIsNotNone(ready_traj)
+            self.assertGreater(len(ready_traj.joint_trajectory.points), 0)
             # Offset the current pose so the goal is guaranteed reachable
             current = (await self.mpi.get_fk(config=None))[-1].pose
             target_pose = Pose()
@@ -135,6 +138,8 @@ class TestPlanning(unittest.TestCase):
             self.assertAlmostEqual(reached.position.x, target_pose.position.x, delta=0.01)
             self.assertAlmostEqual(reached.position.y, target_pose.position.y, delta=0.01)
             self.assertAlmostEqual(reached.position.z, target_pose.position.z, delta=0.01)
+
+            # Claude contribution: orientation check
             q_reached = [reached.orientation.x, reached.orientation.y,
                          reached.orientation.z, reached.orientation.w]
             q_goal = [target_pose.orientation.x, target_pose.orientation.y,
