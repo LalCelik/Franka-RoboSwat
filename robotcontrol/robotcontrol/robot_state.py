@@ -9,7 +9,6 @@ from sensor_msgs.msg import JointState
 from rclpy.node import Node
 import rclpy
 
-#TODO async and future stuff
 
 class RobotState():
     """Robot State"""

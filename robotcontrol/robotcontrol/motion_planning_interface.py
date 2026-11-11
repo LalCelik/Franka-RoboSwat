@@ -5,11 +5,6 @@ from .robot_state import RobotState
 from .motion_planner import MotionPlanner
 from .planning_scene import PlanningScene
 
-# Bug fixes
-# Needed to return planned trajectory from plan to named config
-# Needed to actually execute trajectory for named config planning helpers
-# Do not need to do IK in 'hand' planning group because the links have no pose. Needs to use arm IK still
-
 class MotionPlanningInterface():
 
     def __init__(self, node):
@@ -22,9 +17,7 @@ class MotionPlanningInterface():
         self.close = self.node.get_parameter('close.positions').value
         self.arm_joints = self.node.get_parameter('arm_joints.names').value
         self.hand_joints = self.node.get_parameter('hand_joints.names').value
-
         self.arm_group_name = self.node.get_parameter('ready.group_name').value
-
         self.hand_link_names = self.node.get_parameter('hand_link_names').value
         self.link_names = self.node.get_parameter('link_names').value
         self.node.link_names = self.link_names
@@ -32,12 +25,11 @@ class MotionPlanningInterface():
 
         self.state = RobotState(node)
         self.scene = PlanningScene(node)
-
         self.planner = MotionPlanner(node, self.state)
 
     def declare_parameters(self):
+
         for config in ['ready', 'extended', 'open', 'close']:
-            # if not self.node.has_parameter(name):
             self.node.declare_parameter(f'{config}.group_name', '')
             self.node.declare_parameter(f'{config}.names', [''])
             self.node.declare_parameter(f'{config}.positions', [0.0])
@@ -45,16 +37,6 @@ class MotionPlanningInterface():
         self.node.declare_parameter('hand_joints.names', [''])
         self.node.declare_parameter('link_names', [''])
         self.node.declare_parameter('hand_link_names', [''])
-
-    # def load_scene(self, obj_dict):
-    #     """
-    #     Initializing the scene at the beginning of the node
-    #     val = (pose, size)
-    #     pose is type Pose -> Pose[] primitive_poses
-    #     size is type tuple -> dimentions float64[]
-    #     """
-    #     for (key, val) in obj_dict.items():
-    #         self.scene.add_box(key, val[0], val[1])
 
     async def load_scene(self):
         await self.scene.load_scene()
@@ -64,28 +46,24 @@ class MotionPlanningInterface():
         start_pose = (await self.get_fk(config=None))[-1].pose
         traj = await self.planner.plan_path_config(start_pose, "open")
         await self.execute(traj)
-        # self.node.get_logger().info(f"open gripper future: {traj}")
 
     async def close_gripper(self):
         """Close the gripper."""
         start_pose = (await self.get_fk(config=None))[-1].pose
         traj = await self.planner.plan_path_config(start_pose, "close")
         await self.execute(traj)
-        # self.node.get_logger().info(f"close gripper future: {traj}")
 
     async def go_to_ready(self):
         """Move to ready position."""
         start_pose = (await self.get_fk(config=None))[-1].pose
         traj = await self.planner.plan_path_config(start_pose, "ready")
         await self.execute(traj)
-        # self.node.get_logger().info(f"ready future: {traj}")
 
     async def go_to_extended(self):
         """Move to extended position."""
         start_pose = (await self.get_fk(config=None))[-1].pose
         traj = await self.planner.plan_path_config(start_pose, "extended")
         await self.execute(traj)
-        # self.node.get_logger().info(f"extended future: {traj}")
 
     async def execute(self, trajectory):
         """Execute a given trajectory"""
@@ -119,11 +97,9 @@ class MotionPlanningInterface():
                 # Cartesian planner expects start and goal as Pose
                 if isinstance(start, JointState):
                     start = (await self.get_fk(start))[-1].pose
-
                 planned_trajectory = await self.planner.plan_cartesian_path(
                     start, goal
                 )
-
             else:
                 # OMPL planner expects a joint-space start configuration
                 if isinstance(start, Pose):
@@ -134,10 +110,8 @@ class MotionPlanningInterface():
                     goal.orientation,
                     start
                 )
-
         else:
             raise TypeError(f"Unsupported goal type: {type(goal)}")
-
         return planned_trajectory
 
     async def add_object(self, name, size, pose):
@@ -163,7 +137,7 @@ class MotionPlanningInterface():
         return (await self.state.getFK(config, link_names=self.link_names))
 
     def awesome():
-        print('awesome') # yay
+        print('awesome') 
 
     async def grasp(self):
         return await self.planner.Grasp(width=0.03, speed=0.05, force=10.0)

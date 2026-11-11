@@ -57,7 +57,6 @@ class PlanningScene:
 
     def __init__(self, node):
         self.node = node
-        # self._collision_pub = self.node.create_publisher(CollisionObject, '/collision_object', 10)
         self._applyscene_client = self.node.create_client(
             ApplyPlanningScene, "/apply_planning_scene"
         )
