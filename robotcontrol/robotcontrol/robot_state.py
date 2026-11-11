@@ -19,6 +19,7 @@ class RobotState():
         self.FK_client = self.node.create_client(GetPositionFK, 'compute_fk')
         self.IK_client = self.node.create_client(GetPositionIK, 'compute_ik')
         self.joint_state = None
+        
         self.frame = 'fer_link0'
 
         self._joint_state_sub = self.node.create_subscription(JointState, 'joint_states', self.joint_state_callback, 10)
@@ -39,9 +40,10 @@ class RobotState():
         ik.robot_state.joint_state = self.joint_state # initial guess
         if pose is not None:
             ik.pose_stamped.pose = pose
+            ik.pose_stamped.header.frame_id = self.frame
             ik.pose_stamped.header.stamp = self.node.get_clock().now().to_msg()
             ik.group_name = group_name
-            ik.ik_link_names = link_names # ik.ik_link_names = ['fer_hand', 'fer_leftfinger', 'fer_rightfinger']
+            ik.ik_link_names = link_names[0] # ik.ik_link_names = ['fer_hand', 'fer_leftfinger', 'fer_rightfinger']
             future = await self.IK_client.call_async(request)
 
             if future.error_code.val != 1:

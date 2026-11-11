@@ -49,6 +49,9 @@ class Picker(Node):
         # self.link_names = ["fer_link0", "fer_link1", "fer_link2", "fer_link3", "fer_link4", "fer_link5", "fer_link6", "fer_link7", "fer_link8"]
 
         self.num_joints = 7    # TODO: Get dynamically
+        self.is_scene_loaded = False
+
+
 
     async def pick_callback(self, request, response):
         # pick up object
@@ -127,8 +130,10 @@ class Picker(Node):
         # self.get_logger().info(f"detach_box: {detach_box}")
 
         #load the scene from the yaml
-        await self.motion_interface.scene.load_scene()
-        self.get_logger().info("loaded scene")
+        if(not self.is_scene_loaded):
+            await self.motion_interface.scene.load_scene()
+            self.get_logger().info("loaded scene")
+            self.is_scene_loaded = True
 
         await self.move_pick_node()
 
@@ -155,31 +160,29 @@ class Picker(Node):
         pose_above_box.position.y = y
         pose_above_box.position.z =  curr_pose[0].pose.position.z
 
-        above_traj = await self.motion_interface.plan(start=None, goal=None, cartesian=pose_above_box)
+        above_traj = await self.motion_interface.plan(start=None, goal=pose_above_box, cartesian=True)
         await self.motion_interface.execute(above_traj)
 
         # Opens the gripper
-        open_grip_traj = await self.motion_interface.open_gripper()
-        await self.motion_interface.execute(open_grip_traj)
+        await self.motion_interface.open_gripper()
 
         # Moves directly downwards until the object is between the grippers
         # add the x offset based on box height
         #check if this is z
         pose_with_box = pose_above_box
-        pose_with_box.z = self.target_size[2]
+        pose_with_box.position.z = self.target_size[2]
         
-        move_down_traj = await self.motion_interface.plan(start=None, goal=None, cartesian=pose_with_box)
+        move_down_traj = await self.motion_interface.plan(start=None, goal=pose_with_box, cartesian=True)
         await self.motion_interface.execute(move_down_traj)
 
         # Closes the grippers
-        close_grip_traj = await self.motion_interface.close_gripper()
-        await self.motion_interface.execute(close_grip_traj)
+        await self.motion_interface.close_gripper()
 
         # Lifts the object slightly off the table
         pose_hold_box = pose_with_box
-        pose_hold_box.z = pose_with_box.z + 0.6 #check this value
+        pose_hold_box.z = pose_with_box.position.z + 0.6 #check this value
         
-        lift_traj = await self.motion_interface.plan(start=None, goal=None, cartesian=pose_hold_box)
+        lift_traj = await self.motion_interface.plan(start=None, goal=pose_hold_box, cartesian=True)
         await self.motion_interface.execute(lift_traj)
 
         # Attaches a rectangle (roughly corresponding to the size of the object) to the end-effector
@@ -188,20 +191,18 @@ class Picker(Node):
         # Moves the object to the other side of the obstacle
         #load obstacle position value
         #plan to go behind it
-        x_pos = self.obstacle_pos.x + self.obstacle_size.x/2 + 0.2
+        x_pos = self.obstacle_pos[0] + self.obstacle_size[0] /2 + 0.2
         pose_end_goal = pose_hold_box
         pose_end_goal.x = x_pos
 
-        obstacle_plan_traj = await self.motion_interface.plan(start=None, goal=None, cartesian=pose_end_goal)
+        obstacle_plan_traj = await self.motion_interface.plan(start=None, goal=pose_end_goal, cartesian=True)
         await self.motion_interface.execute(obstacle_plan_traj)
 
         # Releases the object and detaches the rectangle
-        release_traj = await self.motion_interface.open_gripper()
-        await self.motion_interface.execute(release_traj)
+        await self.motion_interface.open_gripper()
 
         detach_traj = await self.motion_interface.detach_obj("target")
         await self.motion_interface.execute(detach_traj)
-
 
 def main(args=None):
     rclpy.init(args=args)

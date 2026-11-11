@@ -101,9 +101,9 @@ class MotionPlanner():
     
         self.node.moveGroup_action_client = ActionClient(self.node, MoveGroup, 'move_action')
         self.node.executeTrajectory_action_client = ActionClient(self.node, ExecuteTrajectory, '/execute_trajectory')
-        if not self.node.moveGroup_action_client.wait_for_server(timeout_sec=10):
+        if not self.node.moveGroup_action_client.wait_for_server(timeout_sec=60):
             raise RuntimeError("move_action action server not ready")
-        if not self.node.executeTrajectory_action_client.wait_for_server(timeout_sec=10):
+        if not self.node.executeTrajectory_action_client.wait_for_server(timeout_sec=60):
             raise RuntimeError("execute_trajectory action server not ready")
 
         # TODO: Get IK and FK from RobotState class instead?
