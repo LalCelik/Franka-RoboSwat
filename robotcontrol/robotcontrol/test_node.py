@@ -61,7 +61,7 @@ class MPITester(Node):
 
         result = result_response.result
         status = result_response.status
-        self.get_logger().info(f"Pose to pose result: {result}, status: {status}")
+        # self.get_logger().info(f"Pose to pose result: {result}, status: {status}")
         
         return response
 

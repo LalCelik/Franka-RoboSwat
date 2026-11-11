@@ -1,0 +1,29 @@
+Error 1:
+RuntimeError: IK failed moveit_msgs.msg.MoveItErrorCodes(val=-31, message='', source='')
+
+
+Error 2 (In test):
+test_pose_to_pose (test_pose_to_pose.TestPlanning.test_pose_to_pose) ... [INFO] [1794369155.130842370] [test_planning_node]: Pose given for start, converting to joint config
+FAIL
+
+======================================================================
+FAIL: test_pose_to_pose (test_pose_to_pose.TestPlanning.test_pose_to_pose)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/jarmibe7/phd/ws/hw3-pt2/src/F26_hw3_Group2/robotcontrol/test/test_pose_to_pose.py", line 138, in test_pose_to_pose
+    executor.spin_until_future_complete(task, timeout_sec=30.0)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 447, in spin_until_future_complete
+    self._spin_once_until_future_complete(future, timeout_left)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1042, in _spin_once_until_future_complete
+    self._spin_once_impl(timeout_sec, future.done)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1025, in _spin_once_impl
+    raise exception
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/task.py", line 351, in _execute_coroutine_step
+    result = coro.send(None)
+  File "/home/jarmibe7/phd/ws/hw3-pt2/src/F26_hw3_Group2/robotcontrol/test/test_pose_to_pose.py", line 118, in run_test
+    self.assertGreater(len(trajectory.joint_trajectory.points), 0)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 not greater than 0

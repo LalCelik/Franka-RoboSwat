@@ -42,6 +42,7 @@ class RobotState():
             ik.pose_stamped.header.stamp = self.node.get_clock().now().to_msg()
             ik.group_name = group_name
             ik.ik_link_names = link_names # ik.ik_link_names = ['fer_hand', 'fer_leftfinger', 'fer_rightfinger']
+            ik.timeout = rclpy.duration.Duration(seconds=0.1).to_msg()
             future = await self.IK_client.call_async(request)
 
             if future.error_code.val != 1:

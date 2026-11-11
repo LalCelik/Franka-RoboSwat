@@ -3,3 +3,4 @@ __pycache__/
 *.pyo
 *.pyd
 commands.md
+.pytest_cache/
