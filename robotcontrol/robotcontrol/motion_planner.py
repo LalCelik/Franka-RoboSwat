@@ -14,7 +14,7 @@ import rclpy.parameter
 from rclpy.action import ActionClient
 from moveit_msgs.action import MoveGroup, ExecuteTrajectory
 from sensor_msgs.msg import JointState
-from moveit_msgs.msg import JointConstraint, Constraints, RobotState
+from moveit_msgs.msg import JointConstraint, Constraints, RobotState, RobotTrajectory
 from moveit_msgs.srv import GetPositionIK, GetPositionFK, GetCartesianPath
 from moveit_msgs.msg import PositionIKRequest
 from .robot_state import RobotState
@@ -164,6 +164,8 @@ class MotionPlanner():
         goal_msg.request.workspace_parameters.header.stamp = self.node.get_clock().now().to_msg()
         goal_msg.request.workspace_parameters.header.frame_id = 'base'
         goal_msg.planning_options.plan_only = True
+        # goal_msg.planning_options.replan = True
+        # goal_msg.planning_options.replan_attempts = 5
 
         goal_msg.request.workspace_parameters.min_corner.x = -1.0
         goal_msg.request.workspace_parameters.min_corner.y = -1.0
@@ -227,6 +229,25 @@ class MotionPlanner():
         self.node.moveGroup_action_client.wait_for_server()
 
         self._future = await self.node.moveGroup_action_client.send_goal_async(goal_msg)
+
+        if not self._future.accepted:
+            self.node.get_logger().error("MoveGroup action goal was rejected by server!")
+            empty_trajectory = RobotTrajectory()
+            raise RuntimeError("MoveGroup action goal was rejected by server!") 
+            return empty_trajectory
+
+        self.node.get_logger().info("Planning Accepted by MoveGroup...")
+        result = (await self._future.get_result_async()).result
+
+        if result.error_code.val != 1:
+            self.node.get_logger().error(f"MoveGroup planning failed with error code: {result.error_code.val}")
+            empty_trajectory = RobotTrajectory()
+            raise RuntimeError(f"MoveGroup planning failed with error code: {result.error_code}")
+            return empty_trajectory
+
+        num_points = len(result.planned_trajectory.joint_trajectory.points)
+        self.node.get_logger().info(f"Planning succeeded with {num_points} trajectory points.")
+        
         result = (await self._future.get_result_async()).result
 
         return result.planned_trajectory
