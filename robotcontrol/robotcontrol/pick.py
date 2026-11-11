@@ -154,17 +154,26 @@ class Picker(Node):
 
         #current robot position for the current z position
         curr_pose = await self.motion_interface.get_fk()
+        self.get_logger().info("weewoo")
 
         # Moves the arm directly above the object
         x,y,z = self.target_pos
         pose_above_box = Pose()
         pose_above_box.position.x = x
         pose_above_box.position.y = y
-        pose_above_box.position.z = curr_pose[0].pose.position.z
-        pose_above_box.orientation = curr_pose[0].pose.orientation
+        self.get_logger().info("hiiii")
+        pose_above_box.position.z = curr_pose[-1].pose.position.z
+        self.get_logger().info("pose")
+
+        #get current orientation
+        pose_above_box.orientation = curr_pose[-1].pose.orientation
+
+        self.get_logger().info("before execution")
 
         above_traj = await self.motion_interface.plan(start=None, goal=pose_above_box, cartesian=True)
         await self.motion_interface.execute(above_traj)
+
+        self.get_logger().info("After execution")
 
         # Opens the gripper
         await self.motion_interface.open_gripper()
