@@ -1,4 +1,3 @@
-
 from geometry_msgs.msg import Pose
 from sensor_msgs.msg import JointState
 
@@ -38,7 +37,7 @@ class MotionPlanningInterface():
 
     def declare_parameters(self):
         for config in ['ready', 'extended', 'open', 'close']:
-            # if not self.node.has_parameter(name): 
+            # if not self.node.has_parameter(name):
             self.node.declare_parameter(f'{config}.group_name', '')
             self.node.declare_parameter(f'{config}.names', [''])
             self.node.declare_parameter(f'{config}.positions', [0.0])
@@ -51,7 +50,7 @@ class MotionPlanningInterface():
     #     """
     #     Initializing the scene at the beginning of the node
     #     val = (pose, size)
-    #     pose is type Pose -> Pose[] primitive_poses 
+    #     pose is type Pose -> Pose[] primitive_poses
     #     size is type tuple -> dimentions float64[]
     #     """
     #     for (key, val) in obj_dict.items():
@@ -100,7 +99,7 @@ class MotionPlanningInterface():
         # If start is none use current pose
         if start is None:
             start = (await self.get_fk(config=None))[-1].pose
-        
+
         if isinstance(goal, JointState):
             # Plan config to config
             if isinstance(start, Pose):
@@ -127,7 +126,7 @@ class MotionPlanningInterface():
     async def add_object(self, name, size, pose):
         await self.scene.add_box(name, size, pose)
         self.node.get_logger().info(f"Object {name} added at {pose}")
-        
+
     async def remove_object(self, name):
         await self.scene.remove_box(name)
         self.node.get_logger().info(f"Object {name} removed")
@@ -148,3 +147,6 @@ class MotionPlanningInterface():
 
     def awesome():
         print('awesome') # yay
+
+    async def grasp(self):
+        return await self.planner.Grasp(width=0.03, speed=0.05, force=10.0)

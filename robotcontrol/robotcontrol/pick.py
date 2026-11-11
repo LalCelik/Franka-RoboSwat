@@ -19,6 +19,7 @@ from std_srvs.srv import Empty
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from sensor_msgs.msg import JointState
 from copy import deepcopy
+from rclpy.task import Future
 
 # from robotcontrol.motion_planner import MotionPlanner
 # from robotcontrol.planning_scene import PlanningScene
@@ -45,14 +46,12 @@ class Picker(Node):
         # self.motion_planner = MotionPlanner(self, self.robot_state)
         # self.planningscene = PlanningScene(self)
 
-        #this
+        # this
         # self.joint_names = ["fer_joint1", "fer_joint2", "fer_joint3", "fer_joint4", "fer_joint5", "fer_joint6", "fer_joint7"]
         # self.link_names = ["fer_link0", "fer_link1", "fer_link2", "fer_link3", "fer_link4", "fer_link5", "fer_link6", "fer_link7", "fer_link8"]
 
         self.num_joints = 7    # TODO: Get dynamically
         self.is_scene_loaded = False
-
-
 
     async def pick_callback(self, request, response):
         # pick up object
@@ -68,7 +67,6 @@ class Picker(Node):
         # self.get_logger().info("loaded scene")
 
         # move_on_top_path = await self.motion_interface.plan(start = None, goal = self.target_pos)
-        
 
         # position = Point()
         # position.x = 0.6
@@ -130,7 +128,7 @@ class Picker(Node):
         # detach_box = await self.motion_interface.scene.detach_box("box")
         # self.get_logger().info(f"detach_box: {detach_box}")
 
-        #load the scene from the yaml
+        # load the scene from the yaml
         if(not self.is_scene_loaded):
             await self.motion_interface.scene.load_scene()
             self.get_logger().info("loaded scene")
@@ -142,7 +140,6 @@ class Picker(Node):
         self.get_logger().info("gripper open")
         return response
 
-    
     async def move_pick_node(self):
 
         # await self.motion_interface.scene.load_scene()
@@ -152,7 +149,7 @@ class Picker(Node):
         self.obstacle_size = self.get_parameter('scene.obstacle.size').value
         self.obstacle_pos = self.get_parameter('scene.obstacle.position').value
 
-        #current robot position for the current z position
+        # current robot position for the current z position
         curr_pose = await self.motion_interface.get_fk()
         self.get_logger().info("weewoo")
 
@@ -165,55 +162,72 @@ class Picker(Node):
         pose_above_box.position.z = curr_pose[-1].pose.position.z
         self.get_logger().info("pose")
 
-        #get current orientation
+        # get current orientation
         pose_above_box.orientation = curr_pose[-1].pose.orientation
 
         self.get_logger().info("before execution")
 
         above_traj = await self.motion_interface.plan(start=None, goal=pose_above_box, cartesian=True)
         await self.motion_interface.execute(above_traj)
+        await self.delay(2.0)
 
         self.get_logger().info("After execution")
 
         # Opens the gripper
         await self.motion_interface.open_gripper()
+        await self.delay(2.0)
 
         # Moves directly downwards until the object is between the grippers
         # add the x offset based on box height
-        #check if this is z
+        # check if this is z
         pose_with_box = deepcopy(pose_above_box)
-        pose_with_box.position.z = z + self.target_size[2] / 2
+        pose_with_box.position.z = 0.18
 
         move_down_traj = await self.motion_interface.plan(start=None, goal=pose_with_box, cartesian=True)
         await self.motion_interface.execute(move_down_traj)
+        await self.delay(2.0)
 
         # Closes the grippers
-        await self.motion_interface.close_gripper()
+        success = await self.motion_interface.grasp()
+        await self.delay(2.0)
+        await self.motion_interface.attach_obj("target")
 
         # Lifts the object slightly off the table
         pose_hold_box = deepcopy(pose_with_box)
-        pose_hold_box.position.z = pose_with_box.position.z + 0.6 #check this value
+        pose_hold_box.position.z = pose_with_box.position.z + 0.2 #check this value
 
         lift_traj = await self.motion_interface.plan(start=None, goal=pose_hold_box, cartesian=True)
         await self.motion_interface.execute(lift_traj)
+        await self.delay(2.0)
 
-        # Attaches a rectangle (roughly corresponding to the size of the object) to the end-effector
-        await self.motion_interface.attach_obj("target")
+        # # Attaches a rectangle (roughly corresponding to the size of the object) to the end-effector
+        # await self.motion_interface.attach_obj("target")
 
         # Moves the object to the other side of the obstacle
-        #load obstacle position value
-        #plan to go behind it
-        x_pos = self.obstacle_pos[0] + self.obstacle_size[0] /2 + 0.2
+        # load obstacle position value
+        # plan to go behind it
+        y_pos = 0.5
         pose_end_goal = deepcopy(pose_hold_box)
-        pose_end_goal.position.x = x_pos
+        pose_end_goal.position.x = y_pos
 
         obstacle_plan_traj = await self.motion_interface.plan(start=None, goal=pose_end_goal, cartesian=True)
         await self.motion_interface.execute(obstacle_plan_traj)
+        await self.delay(2.0)
 
         # Releases the object and detaches the rectangle
         await self.motion_interface.open_gripper()
+        await self.delay(2.0)
 
         await self.motion_interface.detach_obj("target")
+
+    async def delay(self, seconds):
+        future = Future()
+
+        timer = self.create_timer(seconds, lambda: future.set_result(True))
+
+        await future
+        timer.cancel()
+        timer.destroy()
 
 
 def main(args=None):
