@@ -315,16 +315,21 @@ class MotionPlanner():
         start_msg.pose_stamped.header.stamp = stamp
         start_msg.pose_stamped.pose.position = start_pose.position
         start_msg.pose_stamped.pose.orientation = start_pose.orientation
+        start_msg.robot_state.joint_state = self.robot_state.joint_state
+        start_msg.pose_stamped.header.frame_id = self.robot_state.frame
+        start_msg.ik_link_name = self.node.link_names[-1]
 
         future_response = await self.ik_client.call_async(start_request)
 
-        #should this return a response since response is the joint state?
-        start_config = future_response
-        # start_config = future_response.solution.joint_state
+        if future_response.error_code.val != 1:
+            raise RuntimeError(f"IK failed: {future_response.error_code.val}")
+
+        start_config = future_response.solution.joint_state
 
         # Use the Cartesian path service to plan the path
         request = GetCartesianPath.Request()
-        request.header.frame_id = 'base'
+        # request.header.frame_id = 'base'
+        request.header.frame_id = self.robot_state.frame
         request.group_name = 'fer_arm'
         request.start_state.joint_state = start_config
         request.waypoints = [goal_pose]

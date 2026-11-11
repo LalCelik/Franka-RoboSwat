@@ -18,6 +18,7 @@ from rclpy.node import Node
 from std_srvs.srv import Empty
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from sensor_msgs.msg import JointState
+from copy import deepcopy
 
 # from robotcontrol.motion_planner import MotionPlanner
 # from robotcontrol.planning_scene import PlanningScene
@@ -141,6 +142,7 @@ class Picker(Node):
         self.get_logger().info("gripper open")
         return response
 
+    
     async def move_pick_node(self):
 
         # await self.motion_interface.scene.load_scene()
@@ -158,7 +160,8 @@ class Picker(Node):
         pose_above_box = Pose()
         pose_above_box.position.x = x
         pose_above_box.position.y = y
-        pose_above_box.position.z =  curr_pose[0].pose.position.z
+        pose_above_box.position.z = curr_pose[0].pose.position.z
+        pose_above_box.orientation = curr_pose[0].pose.orientation
 
         above_traj = await self.motion_interface.plan(start=None, goal=pose_above_box, cartesian=True)
         await self.motion_interface.execute(above_traj)
@@ -169,9 +172,9 @@ class Picker(Node):
         # Moves directly downwards until the object is between the grippers
         # add the x offset based on box height
         #check if this is z
-        pose_with_box = pose_above_box
-        pose_with_box.position.z = self.target_size[2]
-        
+        pose_with_box = deepcopy(pose_above_box)
+        pose_with_box.position.z = z + self.target_size[2] / 2
+
         move_down_traj = await self.motion_interface.plan(start=None, goal=pose_with_box, cartesian=True)
         await self.motion_interface.execute(move_down_traj)
 
@@ -179,9 +182,9 @@ class Picker(Node):
         await self.motion_interface.close_gripper()
 
         # Lifts the object slightly off the table
-        pose_hold_box = pose_with_box
-        pose_hold_box.z = pose_with_box.position.z + 0.6 #check this value
-        
+        pose_hold_box = deepcopy(pose_with_box)
+        pose_hold_box.position.z = pose_with_box.position.z + 0.6 #check this value
+
         lift_traj = await self.motion_interface.plan(start=None, goal=pose_hold_box, cartesian=True)
         await self.motion_interface.execute(lift_traj)
 
@@ -192,8 +195,8 @@ class Picker(Node):
         #load obstacle position value
         #plan to go behind it
         x_pos = self.obstacle_pos[0] + self.obstacle_size[0] /2 + 0.2
-        pose_end_goal = pose_hold_box
-        pose_end_goal.x = x_pos
+        pose_end_goal = deepcopy(pose_hold_box)
+        pose_end_goal.position.x = x_pos
 
         obstacle_plan_traj = await self.motion_interface.plan(start=None, goal=pose_end_goal, cartesian=True)
         await self.motion_interface.execute(obstacle_plan_traj)
@@ -201,8 +204,8 @@ class Picker(Node):
         # Releases the object and detaches the rectangle
         await self.motion_interface.open_gripper()
 
-        detach_traj = await self.motion_interface.detach_obj("target")
-        await self.motion_interface.execute(detach_traj)
+        await self.motion_interface.detach_obj("target")
+
 
 def main(args=None):
     rclpy.init(args=args)

@@ -19,7 +19,7 @@ class RobotState():
         self.FK_client = self.node.create_client(GetPositionFK, 'compute_fk')
         self.IK_client = self.node.create_client(GetPositionIK, 'compute_ik')
         self.joint_state = None
-        
+
         self.frame = 'fer_link0'
 
         self._joint_state_sub = self.node.create_subscription(JointState, 'joint_states', self.joint_state_callback, 10)
@@ -60,10 +60,16 @@ class RobotState():
         returns:
             pose: pose of each link requested
         """
+        self.node.get_logger().info(
+            f"joint_states: {self.joint_state}"
+        )
         request = GetPositionFK.Request()
+
+        self.node.get_logger().info(f"joint_state: {self.joint_state}")
 
         if (joint_states is not None):
             request.robot_state.joint_state = joint_states
+            self.node.get_logger().info(f"joint_states type: {type(joint_states)}")
         else: 
             request.robot_state.joint_state = self.joint_state
             joint_states = self.joint_state
