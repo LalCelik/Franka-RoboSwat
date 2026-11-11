@@ -13,36 +13,12 @@ from rclpy.node import Node
 import rclpy.parameter
 from rclpy.action import ActionClient
 from moveit_msgs.action import MoveGroup, ExecuteTrajectory
+from franka_msgs.action import Grasp
 from sensor_msgs.msg import JointState
 from moveit_msgs.msg import JointConstraint, Constraints, RobotState, RobotTrajectory
 from moveit_msgs.srv import GetPositionIK, GetPositionFK, GetCartesianPath
 from moveit_msgs.msg import PositionIKRequest
 from .robot_state import RobotState
-
-
-# TODO: Don't forget gripper
-# Gripper open: 0.035 | 0.035 for both fingers
-# Gripper close: 0.0 | 0.0 for both fingers
-
-# TODO: Should we execute right away? Or just plan and save trajectory?
-
-# TODO: Use IK and FK from RobotState class instead of directly from the clients
-
-# TODO: Error hanlding  for action clients and service calls
-
-# TODO: In cartesian path planning
-    #if at start position: plan one path
-    #if not at start position: plan path to start position, then plan path to goal position
-
-# TODO: Where to put the named configurations? Should we put in yaml or hard code or something else?
-
-# TODO: Lal and danish ran into same issue where the robot plans but can't execute because start_pose is too far from current pose
-
-# Questions for Matt:
-    # 1. Should we always plan to the start position before planning a cartesian path? No, don't need to...
-    # 2. What is the recommended way to handle named configurations? SRDF, YAML or hard code? Use name field in Constraint
-    # 3. How to handle gripper states within the motion planning interface? Motion planner should handle gripper
-    # 4. How to set max cartesian step size and speed? These don't realy matter...
 
 class MotionPlanner():
     """
@@ -53,10 +29,9 @@ class MotionPlanner():
     """
 
     def __init__(self, node, robot_state):
-        self.node = node
-        # self.declare_parameters()
-        self.robot_state = robot_state
 
+        self.node = node
+        self.robot_state = robot_state
         self.node.declare_parameter('robot_description_semantic', "" )
         self.srdf_params = self.node.get_parameter('robot_description_semantic').value
 
@@ -68,67 +43,36 @@ class MotionPlanner():
         self.hand_joints = self.node.get_parameter('hand_joints.names').value
         self.extended_group = self.node.get_parameter('extended.group_name').value
         self.open_group = self.node.get_parameter('open.group_name').value
-        # self.link_names = self.node.get_parameter('link_names').value
 
-
-        # self.ready = {
-        #     "joint1_val": 0.0,
-        #     "joint2_val": -0.7853981633974483,
-        #     "joint3_val": 0.0,
-        #     "joint4_val": -2.356194490192345,
-        #     "joint5_val": 0.0,
-        #     "joint6_val": 1.5707963267948966,
-        #     "joint7_val": 0.7853981633974483
-        # }
-
-        # self.extended = {
-        #     "joint1_val": 0.0,
-        #     "joint2_val": 0.0,
-        #     "joint3_val": 0.0,
-        #     "joint4_val": -0.1,
-        #     "joint5_val": 0.0,
-        #     "joint6_val": 1.5707963267948966,
-        #     "joint7_val": 0.7853981633974483
-        # }
-        # self.open = {
-        #     "joint1_val": 0.035,
-        #     "joint2_val": 0.035 
-        # }
-        # self.close = {
-        #     "joint1_val": 0.0,
-        #     "joint2_val": 0.0
-        # }
-    
         self.node.moveGroup_action_client = ActionClient(self.node, MoveGroup, 'move_action')
         self.node.executeTrajectory_action_client = ActionClient(self.node, ExecuteTrajectory, '/execute_trajectory')
-        if not self.node.moveGroup_action_client.wait_for_server(timeout_sec=10):
-            raise RuntimeError("move_action action server not ready")
-        if not self.node.executeTrajectory_action_client.wait_for_server(timeout_sec=10):
-            raise RuntimeError("execute_trajectory action server not ready")
+        self.node.grasp_client = ActionClient(self.node, Grasp, "/fer_gripper/grasp")
 
-        # TODO: Get IK and FK from RobotState class instead?
+        if not self.node.moveGroup_action_client.wait_for_server(timeout_sec=60):
+            raise RuntimeError("move_action action server not ready")
+        if not self.node.executeTrajectory_action_client.wait_for_server(timeout_sec=60):
+            raise RuntimeError("execute_trajectory action server not ready")
+        if not self.node.grasp_client.wait_for_server(timeout_sec=60):
+            raise RuntimeError("grasp action server not ready")
+
         self.cb_group = MutuallyExclusiveCallbackGroup()
         self.ik_client = self.node.create_client(GetPositionIK, 'compute_ik', callback_group=self.cb_group)
         self.fk_client = self.node.create_client(GetPositionFK, 'compute_fk', callback_group=self.cb_group)
         self.cart_client = self.node.create_client(GetCartesianPath, 'compute_cartesian_path', callback_group=self.cb_group)
 
-
-        # TODO not sure if this is the best way to do this
         self._subscriber = self.node.create_subscription(JointState, 'joint_states', self.subscriber_callback, 10)
 
         self.current_jointstates = JointState()
-        self.num_joints = 7                     # TODO need to get  this dynamically?
-        self.joint_tol = 0.01                 # TODO what to put here?
-        self.joint_weight = 1.0                 # TODO what to put here?
+        self.num_joints = 7
+        self.joint_tol = 0.01
+        self.joint_weight = 1.0
 
         # Avg traj time = 3 sec -> control freq = 1000 Hz -> 1 tick / ms -> 2m bound box / 3000 total ticks = 0.66e-3 m/tick
         self.cart_max_step_size = 0.66e-3
-        self.max_cartesian_speed = 1e-2  # TODO: What to put here? Matt said it doesn't matter...
-
+        self.max_cartesian_speed = 1e-2
 
     def subscriber_callback(self, msg):
         self.current_jointstates = msg # TODO Use RobotState for this
-
 
     def get_start_config(self, start_config):
         """Unload the starting configuration, or use current joint states if not given"""
@@ -157,7 +101,6 @@ class MotionPlanner():
         Returns:
             The planned path as a response from the MoveGroup action server.
         """
-        #start config and goal_config on the JointState form
         goal_msg = MoveGroup.Goal()
 
         # Setting up the Working Parameters
@@ -174,13 +117,6 @@ class MotionPlanner():
         goal_msg.request.workspace_parameters.max_corner.x = 1.0
         goal_msg.request.workspace_parameters.max_corner.y = 1.0
         goal_msg.request.workspace_parameters.max_corner.z = 1.0
-
-        # #use the current position??
-        # if start_config is None:
-        #     goal_msg.request.start_state.is_diff = True
-        # else:
-        #     #set the entire start_state instead of doing it manually
-        #     goal_msg.request.start_state.joint_state = start_config
 
         stamp_sec, stamp_nanosec, frame_id, name, position = self.get_start_config(start_config)
         goal_msg.request.start_state.joint_state.header.stamp.sec = stamp_sec
@@ -213,7 +149,6 @@ class MotionPlanner():
 
         goal_msg.request.goal_constraints = [constraints]
 
-        #this is making it move randomly
         goal_msg.request.pipeline_id = 'ompl'
 
         if name_config == "ready" or name_config == "extended" or name_config == None:
@@ -223,9 +158,8 @@ class MotionPlanner():
 
         goal_msg.request.num_planning_attempts = 10
         goal_msg.request.allowed_planning_time = 5.0
-        goal_msg.request.max_velocity_scaling_factor=0.1
+        goal_msg.request.max_velocity_scaling_factor=0.05
         goal_msg.request.max_acceleration_scaling_factor=0.1
-
         self.node.moveGroup_action_client.wait_for_server()
 
         self.node.get_logger().info(f"Request: {goal_msg.request}")
@@ -252,7 +186,7 @@ class MotionPlanner():
         result = (await self._future.get_result_async()).result
 
         return result.planned_trajectory
-            
+
     async def plan_to_pose_path(self, position=None, orientation=None, start_config=None):
         """
         Plan a path to any Cartisian pose.
@@ -274,21 +208,18 @@ class MotionPlanner():
             js = JointState()
             js.position = start_joint_positions
             response = await self.robot_state.getFK(js, self.node.link_names)
-            
+
             goal_position.x = response[-1].pose.position.x
             goal_position.y = response[-1].pose.position.y
             goal_position.z = response[-1].pose.position.z
-            
+
             goal_orientation = orientation
         elif orientation is None:
-            # TODO: Merge conflict - use FK to get current orientation :(
-            # If not given orientation command move to goal position
             goal_position = position
 
             js = JointState()
             js.position = start_joint_positions
             response = await self.robot_state.getFK(js, self.node.link_names)
-
             goal_orientation.x = response[-1].pose.orientation.x
             goal_orientation.y = response[-1].pose.orientation.y
             goal_orientation.z = response[-1].pose.orientation.z
@@ -301,7 +232,6 @@ class MotionPlanner():
         goal_pose.position = goal_position
         goal_pose.orientation = goal_orientation
         goal_config = await self.robot_state.getIK(goal_pose, 'fer_arm', self.node.link_names)
-
         planned_trajectory = await self.plan_config_to_config_path(goal_config, start_config=start_config)
         return planned_trajectory
 
@@ -315,58 +245,42 @@ class MotionPlanner():
         Returns:
             The planned Cartesian path as a response from the Cartesian path service.
         """
-        
-        # Use IK to get the start state for the Cartesian path
-        # TODO: Replace this with RobotState
+
         stamp = self.node.get_clock().now().to_msg()
         start_request = GetPositionIK.Request()
         start_msg = start_request.ik_request
         start_msg.group_name = 'fer_arm'
 
-        # Seed IK with starting config
-        # seed = JointState()
-        # seed.header.stamp = stamp
-        # seed.name = self.node.joint_names
-        # # seed.position = start_joint_positions     # TODO what to use for Cartesian path start state
-        # seed_state = RobotState()
-        # seed_state.joint_state = seed
-        # start_msg.robot_state = seed_state
-        
-        # start_msg.ik_link_name = 'fer_link8'
-
         start_msg.pose_stamped.header.stamp = stamp
         start_msg.pose_stamped.pose.position = start_pose.position
         start_msg.pose_stamped.pose.orientation = start_pose.orientation
+        start_msg.robot_state.joint_state = self.robot_state.joint_state
+        start_msg.pose_stamped.header.frame_id = self.robot_state.frame
+        start_msg.ik_link_name = self.node.link_names[-1]
 
         future_response = await self.ik_client.call_async(start_request)
 
-        #should this return a response since response is the joint state?
-        start_config = future_response
-        # start_config = future_response.solution.joint_state
+        if future_response.error_code.val != 1:
+            raise RuntimeError(f"IK failed: {future_response.error_code.val}")
 
-        # Use the Cartesian path service to plan the path
+        start_config = future_response.solution.joint_state
+
         request = GetCartesianPath.Request()
-        request.header.frame_id = 'base'
+        request.header.frame_id = self.robot_state.frame
         request.group_name = 'fer_arm'
         request.start_state.joint_state = start_config
         request.waypoints = [goal_pose]
         request.max_step = self.cart_max_step_size
         request.max_cartesian_speed = self.max_cartesian_speed
+        request.max_velocity_scaling_factor = 0.05
         future_response = await self.cart_client.call_async(request)
         return future_response.solution
 
     async def plan_path_config(self, start_pose, named_config):
 
         stamp = self.node.get_clock().now().to_msg()
-
         # Both the arm and hand named configs use the arm IK as starting pose
         start_config = await self.robot_state.getIK(start_pose, self.extended_group, self.node.link_names)#, self.node.link_names[:-len(self.node.hand_link_names)])
-        # if(named_config == "ready" or named_config == "extended"):
-        # else:
-        #     start_config = await self.robot_state.getIK(start_pose, self.open_group, self.node.link_names[-len(self.node.hand_link_names):])
-
-        # start_config = future_response.solution.joint_state
-
         goal_config = JointState()
 
         if(named_config == 'ready'):
@@ -396,7 +310,7 @@ class MotionPlanner():
 
         planned_trajectory = (await self.plan_config_to_config_path(goal_config, start_config, named_config))
         return planned_trajectory
-        
+
     async def execute_trajectory(self, trajectory):
         """
         Execute a given trajectory using the robot's action client.
@@ -409,4 +323,19 @@ class MotionPlanner():
         goal = ExecuteTrajectory.Goal()
         goal.trajectory = trajectory
         future = await self.node.executeTrajectory_action_client.send_goal_async(goal)
-        return future
+        result = await future.get_result_async()
+        return result
+
+    async def Grasp(self, width=0.03, speed=0.05, force=10.0):
+
+        goal = Grasp.Goal()
+        goal.width = width
+        goal.speed = speed
+        goal.force = force
+
+        goal.epsilon.inner = 0.005
+        goal.epsilon.outer = 0.005
+
+        goal_handle = await self.node.grasp_client.send_goal_async(goal)
+        result = await goal_handle.get_result_async()
+        return result.result.success

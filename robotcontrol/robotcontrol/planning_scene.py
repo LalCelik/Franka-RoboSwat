@@ -57,7 +57,6 @@ class PlanningScene:
 
     def __init__(self, node):
         self.node = node
-        # self._collision_pub = self.node.create_publisher(CollisionObject, '/collision_object', 10)
         self._applyscene_client = self.node.create_client(
             ApplyPlanningScene, "/apply_planning_scene"
         )
@@ -174,10 +173,6 @@ class PlanningScene:
         for obj_name in self.scene_objects:
             if not obj_name: 
                 continue
-            # if not self.node.has_parameter(f'scene.{obj_name}.size') and self.node.has_parameter(f'scene.{obj_name}.position'):
-            #     size = self.node.declare_parameter(f'scene.{obj_name}.size', [0.1, 0.1, 0.1]).value
-            #     position = self.node.declare_parameter(f'scene.{obj_name}.position', [0.0, 0.0, 0.0]).value
-
             size = self.node.declare_parameter(f'scene.{obj_name}.size', [0.1, 0.1, 0.1]).value
             position = self.node.declare_parameter(f'scene.{obj_name}.position', [0.0, 0.0, 0.0]).value
 
@@ -188,4 +183,5 @@ class PlanningScene:
             pose.orientation.w = 1.0
 
             await self.add_box(obj_name, size, pose)
+            
 
