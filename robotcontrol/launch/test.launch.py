@@ -26,10 +26,10 @@ def generate_launch_description():
                  PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "configurations.yaml"]),
                  PathJoinSubstitution([FindPackageShare("robotcontrol"), "config", "planning_scene.yaml"]),
              ]),
-        Node(
-    package="moveit_ros_move_group",
-    executable="move_group",
-    output="screen",
-    parameters=[moveit_config.to_dict()],
-)
+#         Node(
+#     package="moveit_ros_move_group",
+#     executable="move_group",
+#     output="screen",
+#     parameters=[moveit_config.to_dict()],
+# )
         ])

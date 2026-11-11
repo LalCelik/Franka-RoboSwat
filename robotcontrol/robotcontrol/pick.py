@@ -140,6 +140,7 @@ class Picker(Node):
         self.get_logger().info("gripper open")
         return response
 
+
     async def move_pick_node(self):
 
         # await self.motion_interface.scene.load_scene()
