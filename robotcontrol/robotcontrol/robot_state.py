@@ -65,6 +65,8 @@ class RobotState():
             request.robot_state.joint_state = joint_states
         else: 
             request.robot_state.joint_state = self.joint_state
+            self.node.get_logger().info("Config is none, using current joint states: ")
+            self.node.get_logger().info(f"{self.joint_state}")
             joint_states = self.joint_state
         
         request.header.frame_id = joint_states.header.frame_id

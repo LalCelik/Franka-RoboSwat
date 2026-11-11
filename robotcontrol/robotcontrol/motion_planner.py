@@ -228,6 +228,7 @@ class MotionPlanner():
 
         self.node.moveGroup_action_client.wait_for_server()
 
+        self.node.get_logger().info(f"Request: {goal_msg.request}")
         self._future = await self.node.moveGroup_action_client.send_goal_async(goal_msg)
 
         if not self._future.accepted:

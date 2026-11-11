@@ -13,7 +13,7 @@ Call pick service CLI:
 
 To run task pep8 formatter: `ctrl + shift + B`
 
-`colcon test --packages-select brickbot --event-handlers console_direct+ --pytest-args -k "name_of_your_test"`
+`colcon test --packages-select robotcontrol --event-handlers console_direct+ --pytest-args -k test_pose_to_pose`
 
 <!-- to check if there are errors with the launch
 ros2 param get /picker arm_joints.names -->

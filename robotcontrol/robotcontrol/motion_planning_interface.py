@@ -64,6 +64,7 @@ class MotionPlanningInterface():
     async def move_to_named_config(self, name):
         """Execute named trajectory, and wait until  execution is done"""
         start_pose = (await self.get_fk(config=None))[-1].pose
+        self.node.get_logger(f'Start_pose: {start_pose}')
         traj = await self.planner.plan_path_config(start_pose, name)
         await self.execute(traj)
         
