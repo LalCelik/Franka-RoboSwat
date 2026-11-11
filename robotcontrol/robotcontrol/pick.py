@@ -194,7 +194,7 @@ class Picker(Node):
 
         # Lifts the object slightly off the table
         pose_hold_box = deepcopy(pose_with_box)
-        pose_hold_box.position.z = pose_with_box.position.z + 0.2 #check this value
+        pose_hold_box.position.z = pose_with_box.position.z + 0.15 #check this value
 
         lift_traj = await self.motion_interface.plan(start=None, goal=pose_hold_box, cartesian=True)
         await self.motion_interface.execute(lift_traj)
@@ -208,15 +208,15 @@ class Picker(Node):
         # plan to go behind it
         y_pos = 0.5
         pose_end_goal = deepcopy(pose_hold_box)
-        pose_end_goal.position.x = y_pos
+        pose_end_goal.position.y = y_pos
 
-        obstacle_plan_traj = await self.motion_interface.plan(start=None, goal=pose_end_goal, cartesian=True)
+        obstacle_plan_traj = await self.motion_interface.plan(start=None, goal=pose_end_goal, cartesian=False)
         await self.motion_interface.execute(obstacle_plan_traj)
         await self.delay(2.0)
 
         # Releases the object and detaches the rectangle
         await self.motion_interface.open_gripper()
-        await self.delay(2.0)
+        await self.delay(6.0)
 
         await self.motion_interface.detach_obj("target")
 

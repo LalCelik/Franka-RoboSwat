@@ -94,33 +94,50 @@ class MotionPlanningInterface():
 
     async def plan(self, start=None, goal=None, cartesian=False):
         """
-        Plan a trajectory, as specified
+        Plan a trajectory, as specified.
         """
-        # If start is none use current pose
+
+        # Get current end-effector pose if no start is provided
         if start is None:
             start = (await self.get_fk(config=None))[-1].pose
 
+        # Goal is a joint configuration
         if isinstance(goal, JointState):
-            # Plan config to config
+
+            # Convert starting pose to joint configuration if needed
             if isinstance(start, Pose):
-                # Get joint config if pose given
-                self.node.get_logger().info(f"Pose given for start, converting to joint config")
-                start = (await self.get_ik(start, self.arm_group_name))       # TODO fine to hard code this?
-            self.planner.plan_config_to_config_path(goal, start)
+                start = await self.get_ik(start, self.arm_group_name)
+
+            planned_trajectory = await self.planner.plan_config_to_config_path(
+                goal, start
+            )
+
+        # Goal is a Cartesian pose
         elif isinstance(goal, Pose):
-            # Plan pose to pose
+
             if cartesian:
+                # Cartesian planner expects start and goal as Pose
                 if isinstance(start, JointState):
-                    # Get joint config if pose given
-                    self.node.get_logger().info(f"JointState given for start, converting to pose")
                     start = (await self.get_fk(start))[-1].pose
-                planned_trajectory = await self.planner.plan_cartesian_path(start, goal)
+
+                planned_trajectory = await self.planner.plan_cartesian_path(
+                    start, goal
+                )
+
             else:
+                # OMPL planner expects a joint-space start configuration
                 if isinstance(start, Pose):
-                    self.node.get_logger().info(f"Pose given for start, converting to joint config")
-                    start = (await self.get_ik(start, self.arm_group_name))
-                planned_trajectory = await self.planner.plan_to_pose_path(goal.position, goal.orientation, start)
-            pass
+                    start = await self.get_ik(start, self.arm_group_name)
+
+                planned_trajectory = await self.planner.plan_to_pose_path(
+                    goal.position,
+                    goal.orientation,
+                    start
+                )
+
+        else:
+            raise TypeError(f"Unsupported goal type: {type(goal)}")
+
         return planned_trajectory
 
     async def add_object(self, name, size, pose):
