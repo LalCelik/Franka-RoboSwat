@@ -3,7 +3,7 @@
 <package format="3">
   <name>robotcontrol</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
+  <description>Python interface for controlling a franka</description>
   <maintainer email="danishgalebotswe2026@u.northwestern.edu">danishgalebotswe</maintainer>
   <license>Apache-2.0</license>
 

@@ -1,1 +1,6 @@
-https://stackoverflow.com/questions/9539921/how-do-i-define-a-function-with-optional-arguments
+[1] Gemini. Google. See ai_citations.txt
+    - Used AI overview in google search results to lookup Python syntax, and compile ROS2 documentation.
+[2] Claude. Anthropic. See ai_citations.txt
+    - Used Claude for help with integration test syntax.
+[3] https://stackoverflow.com/questions/9539921/how-do-i-define-a-function-with-optional-arguments
+    - Python syntax help

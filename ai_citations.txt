@@ -1,0 +1,6 @@
+Gemini - Help with Moveit integration testing format. Created example test file.
+Claude - Debugging help with Moveit integration tests.
+Claude - Help writing demo.launch.py
+Claude - Help adding comments and formatting
+Claude - Debugging errors with yamls file imports/formatting f strings
+

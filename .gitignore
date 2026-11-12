@@ -4,3 +4,5 @@ __pycache__/
 *.pyd
 commands.md
 .pytest_cache/
+.vscode/
+.ruff_cache/

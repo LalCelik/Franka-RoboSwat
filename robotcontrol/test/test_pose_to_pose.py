@@ -1,23 +1,20 @@
 import unittest
-import pytest
 
-import rclpy
 from control_msgs.action import FollowJointTrajectory
-from rclpy.action import ActionClient
-from rclpy.executors import SingleThreadedExecutor
 from geometry_msgs.msg import Pose
-from sensor_msgs.msg import JointState
-
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
 import launch_testing
+from launch_testing.actions import ReadyToTest
 import launch_testing.asserts
 import launch_testing.markers
-from launch_testing.actions import ReadyToTest
 from launch_testing_ros.actions import EnableRmwIsolation
-
+import pytest
+import rclpy
+from rclpy.action import ActionClient
+from rclpy.executors import SingleThreadedExecutor
 from robotcontrol.motion_planning_interface import MotionPlanningInterface
 
 
@@ -26,19 +23,19 @@ from robotcontrol.motion_planning_interface import MotionPlanningInterface
 def generate_test_description():
     """Launch the Franka Panda Robot MoveIt demonstration."""
     demo_launch = IncludeLaunchDescription(
-        PathJoinSubstitution([
-            FindPackageShare('franka_fer_moveit_config'),
-            'launch',
-            'demo.launch.py'
-        ]),
+        PathJoinSubstitution(
+            [FindPackageShare('franka_fer_moveit_config'), 'launch', 'demo.launch.py']
+        ),
         launch_arguments={'use_rviz': 'false'}.items(),
     )
 
-    return LaunchDescription([
-        EnableRmwIsolation(),
-        demo_launch,
-        ReadyToTest(),
-    ])
+    return LaunchDescription(
+        [
+            EnableRmwIsolation(),
+            demo_launch,
+            ReadyToTest(),
+        ]
+    )
 
 
 class TestPlanning(unittest.TestCase):
@@ -52,23 +49,24 @@ class TestPlanning(unittest.TestCase):
 
     def setUp(self):
         # 1. Load parameters required by MotionPlanningInterface and MotionPlanner
-        config_path = f"{FindPackageShare('robotcontrol').find('robotcontrol')}/config/configurations.yaml"
+        config_path = (
+            f'{FindPackageShare("robotcontrol").find("robotcontrol")}/config/configurations.yaml'
+        )
 
         # Pass configurations.yaml so group_name, link_names, and joint names are loaded
         self.node = rclpy.create_node(
-            'test_planning_node',
-            cli_args=['--ros-args', '--params-file', config_path]
+            'test_planning_node', cli_args=['--ros-args', '--params-file', config_path]
         )
         self.mpi = MotionPlanningInterface(self.node)
 
         # 2. Wait for MoveGroup action server and PlanningScene service to be ready
         self.assertTrue(
             self.node.moveGroup_action_client.wait_for_server(timeout_sec=20.0),
-            'MoveGroup action server (/move_action) did not become available.'
+            'MoveGroup action server (/move_action) did not become available.',
         )
         self.assertTrue(
             self.mpi.scene._applyscene_client.wait_for_service(timeout_sec=20.0),
-            '/apply_planning_scene service did not become available.'
+            '/apply_planning_scene service did not become available.',
         )
 
         # 3. Spin until we receive at least one joint_states message so RobotState has valid data
@@ -82,16 +80,18 @@ class TestPlanning(unittest.TestCase):
 
         # Controllers must be active before trajectories can be executed
         arm_client = ActionClient(
-            self.node, FollowJointTrajectory,
-            '/fer_arm_controller/follow_joint_trajectory')
+            self.node,
+            FollowJointTrajectory,
+            '/fer_arm_controller/follow_joint_trajectory',
+        )
         self.assertTrue(
             arm_client.wait_for_server(timeout_sec=30.0),
-            'Arm controller action server did not become available.'
+            'Arm controller action server did not become available.',
         )
 
         self.assertIsNotNone(
             self.mpi.state.joint_state,
-            'Failed to receive joint states from demo robot.'
+            'Failed to receive joint states from demo robot.',
         )
 
     def tearDown(self):
@@ -100,7 +100,8 @@ class TestPlanning(unittest.TestCase):
     async def _sleep(self, seconds):
         future = rclpy.task.Future()
         timer = self.node.create_timer(
-            seconds, lambda: None if future.done() else future.set_result(None))
+            seconds, lambda: None if future.done() else future.set_result(None)
+        )
         await future
         self.node.destroy_timer(timer)
 
@@ -140,10 +141,18 @@ class TestPlanning(unittest.TestCase):
             self.assertAlmostEqual(reached.position.z, target_pose.position.z, delta=0.01)
 
             # Claude contribution: orientation check
-            q_reached = [reached.orientation.x, reached.orientation.y,
-                         reached.orientation.z, reached.orientation.w]
-            q_goal = [target_pose.orientation.x, target_pose.orientation.y,
-                      target_pose.orientation.z, target_pose.orientation.w]
+            q_reached = [
+                reached.orientation.x,
+                reached.orientation.y,
+                reached.orientation.z,
+                reached.orientation.w,
+            ]
+            q_goal = [
+                target_pose.orientation.x,
+                target_pose.orientation.y,
+                target_pose.orientation.z,
+                target_pose.orientation.w,
+            ]
             # |dot| near 1 means the same rotation (q and -q are equivalent)
             dot = abs(sum(a * b for a, b in zip(q_reached, q_goal)))
             self.assertGreater(dot, 0.999)
@@ -167,10 +176,10 @@ class TestNodeShutdown(unittest.TestCase):
             allowable_exit_codes=[
                 launch_testing.asserts.EXIT_OK,
                 launch_testing.asserts.EXIT_SIGINT,
-                1,    # gripper spawner fails: 'type' param missing in demo config
-                -2,   # SIGINT
-                -9,   # SIGKILL: launch force-kills slow-to-exit demo nodes
+                1,  # gripper spawner fails: 'type' param missing in demo config
+                -2,  # SIGINT
+                -9,  # SIGKILL: launch force-kills slow-to-exit demo nodes
                 -15,  # SIGTERM
                 -11,  # SIGSEGV: MoveIt move_group known teardown signal
-            ]
+            ],
         )

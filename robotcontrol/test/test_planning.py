@@ -1,20 +1,18 @@
 import unittest
-import pytest
 
-import rclpy
-from rclpy.executors import SingleThreadedExecutor
 from geometry_msgs.msg import Pose
-
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
 import launch_testing
+from launch_testing.actions import ReadyToTest
 import launch_testing.asserts
 import launch_testing.markers
-from launch_testing.actions import ReadyToTest
 from launch_testing_ros.actions import EnableRmwIsolation
-
+import pytest
+import rclpy
+from rclpy.executors import SingleThreadedExecutor
 from robotcontrol.motion_planning_interface import MotionPlanningInterface
 
 
@@ -23,18 +21,18 @@ from robotcontrol.motion_planning_interface import MotionPlanningInterface
 def generate_test_description():
     """Launch the Franka Panda Robot MoveIt demonstration."""
     demo_launch = IncludeLaunchDescription(
-        PathJoinSubstitution([
-            FindPackageShare('franka_fer_moveit_config'),
-            'launch',
-            'demo.launch.py'
-        ])
+        PathJoinSubstitution(
+            [FindPackageShare('franka_fer_moveit_config'), 'launch', 'demo.launch.py']
+        )
     )
 
-    return LaunchDescription([
-        EnableRmwIsolation(),
-        demo_launch,
-        ReadyToTest(),
-    ])
+    return LaunchDescription(
+        [
+            EnableRmwIsolation(),
+            demo_launch,
+            ReadyToTest(),
+        ]
+    )
 
 
 class TestPlanning(unittest.TestCase):
@@ -48,23 +46,24 @@ class TestPlanning(unittest.TestCase):
 
     def setUp(self):
         # 1. Load parameters required by MotionPlanningInterface and MotionPlanner
-        config_path = f"{FindPackageShare('robotcontrol').find('robotcontrol')}/config/configurations.yaml"
+        config_path = (
+            f'{FindPackageShare("robotcontrol").find("robotcontrol")}/config/configurations.yaml'
+        )
 
         # Pass configurations.yaml so group_name, link_names, and joint names are loaded
         self.node = rclpy.create_node(
-            'test_planning_node',
-            cli_args=['--ros-args', '--params-file', config_path]
+            'test_planning_node', cli_args=['--ros-args', '--params-file', config_path]
         )
         self.mpi = MotionPlanningInterface(self.node)
 
         # 2. Wait for MoveGroup action server and PlanningScene service to be ready
         self.assertTrue(
             self.node.moveGroup_action_client.wait_for_server(timeout_sec=20.0),
-            'MoveGroup action server (/move_action) did not become available.'
+            'MoveGroup action server (/move_action) did not become available.',
         )
         self.assertTrue(
             self.mpi.scene._applyscene_client.wait_for_service(timeout_sec=20.0),
-            '/apply_planning_scene service did not become available.'
+            '/apply_planning_scene service did not become available.',
         )
 
         # 3. Spin until we receive at least one joint_states message so RobotState has valid data
@@ -78,12 +77,14 @@ class TestPlanning(unittest.TestCase):
 
         self.assertIsNotNone(
             self.mpi.state.joint_state,
-            'Failed to receive joint states from demo robot.'
+            'Failed to receive joint states from demo robot.',
         )
+
     async def _sleep(self, seconds):
         future = rclpy.task.Future()
         timer = self.node.create_timer(
-            seconds, lambda: None if future.done() else future.set_result(None))
+            seconds, lambda: None if future.done() else future.set_result(None)
+        )
         await future
         self.node.destroy_timer(timer)
 
@@ -91,17 +92,15 @@ class TestPlanning(unittest.TestCase):
         self.node.destroy_node()
 
     def test_planning_into_collision_object_fails(self, launch_service, proc_output):
-        """
-        Verify that creating a planning scene obstacle at a reachable pose
-        and attempting to plan the robot into it fails.
-        """
+        """Verify that planning fails in the event of potential obstacle collision."""
+
         async def run_test():
             # 1. Move robot to ready position to ensure a clean starting configuration
             self.node.get_logger().info('Waiting 60 seconds for RViz to fully load...')
             await self._sleep(10.0)
             await self.mpi.go_to_ready()
 
-            # 2. Define a reachable target pose 
+            # 2. Define a reachable target pose
             target_pose = Pose()
             target_pose.position.x = 0.4
             target_pose.position.y = 0.0
@@ -121,7 +120,9 @@ class TestPlanning(unittest.TestCase):
             try:
                 trajectory = await self.mpi.plan(goal=target_pose, cartesian=False)
                 # When MoveGroup planning fails due to collision, trajectory points are empty
-                self.node.get_logger().info(f"Is len zero: {(len(trajectory.joint_trajectory.points) == 0)}")
+                self.node.get_logger().info(
+                    f'Is len zero: {(len(trajectory.joint_trajectory.points) == 0)}'
+                )
                 if trajectory is None or len(trajectory.joint_trajectory.points) == 0:
                     planning_failed = True
             except RuntimeError as e:
@@ -138,7 +139,7 @@ class TestPlanning(unittest.TestCase):
             # 6. Assert that planning indeed failed
             self.assertTrue(
                 planning_failed,
-                'Planning succeeded when it should have failed due to collision with the planning scene object!'
+                'Planning succeeded when it should have failed due to collision with object!',
             )
 
         # Run coroutine on SingleThreadedExecutor so DDS callbacks are processed
@@ -162,8 +163,8 @@ class TestNodeShutdown(unittest.TestCase):
                 launch_testing.asserts.EXIT_SIGINT,
                 1,
                 -2,
-                -6,   # SIGINT
+                -6,  # SIGINT
                 -15,  # SIGTERM
                 -11,  # SIGSEGV: MoveIt move_group known teardown signal
-            ]
+            ],
         )
