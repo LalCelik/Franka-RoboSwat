@@ -71,7 +71,7 @@ class MotionPlanningInterface():
     async def execute(self, trajectory):
         """Execute a given trajectory"""
         goal_handle = await self.planner.execute_trajectory(trajectory)
-
+        self.node.get_logger().info(f'Goal_Handle: {goal_handle}')
         if not goal_handle.accepted:
             raise RuntimeError("Ready trajectory goal rejected")
 

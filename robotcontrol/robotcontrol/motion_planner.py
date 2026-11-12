@@ -125,6 +125,7 @@ class MotionPlanner():
 
         goal_msg.request.start_state.joint_state.name = name
         goal_msg.request.start_state.joint_state.position = position
+        goal_msg.request.start_state.is_diff = True
 
         constraints = Constraints()
 
@@ -269,10 +270,16 @@ class MotionPlanner():
         request.header.frame_id = self.robot_state.frame
         request.group_name = 'fer_arm'
         request.start_state.joint_state = start_config
+        request.start_state.is_diff = True
         request.waypoints = [goal_pose]
         request.max_step = self.cart_max_step_size
         request.max_cartesian_speed = self.max_cartesian_speed
         request.max_velocity_scaling_factor = 0.05
+        
+        request.avoid_collisions = True
+
+        self.node.get_logger().info(f'Cartesian Request: {request}')
+
         future_response = await self.cart_client.call_async(request)
         return future_response.solution
 
@@ -323,8 +330,8 @@ class MotionPlanner():
         goal = ExecuteTrajectory.Goal()
         goal.trajectory = trajectory
         future = await self.node.executeTrajectory_action_client.send_goal_async(goal)
-        result = await future.get_result_async()
-        return result
+        # result = await future.get_result_async()
+        return future
 
     async def Grasp(self, width=0.03, speed=0.05, force=10.0):
 

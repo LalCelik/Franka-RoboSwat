@@ -127,6 +127,7 @@ class PlanningScene:
 
         scene = PlanningSceneMsg()
         scene.is_diff = True
+        scene.robot_state.is_diff = True
         scene.robot_state.attached_collision_objects.append(attached_obj)
 
         request = ApplyPlanningScene.Request()

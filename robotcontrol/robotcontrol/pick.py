@@ -101,6 +101,7 @@ class Picker(Node):
         success = await self.motion_interface.grasp()
         await self.delay(2.0)
         await self.motion_interface.attach_obj("target")
+        self.get_logger().info('Target attached')
 
         # Lifts the object slightly off the table
         pose_hold_box = deepcopy(pose_with_box)
