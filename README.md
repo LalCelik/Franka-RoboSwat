@@ -18,6 +18,6 @@ https://github.com/user-attachments/assets/ffbbf686-7f8f-478f-8fd1-a71ef3cd124c
 
 5. Here is a video of the demo running in the real world.
 
-https://github.com/ME495-EmbeddedSystems/F26_hw3_Group2/issues/2#issue-6343023666
+https://github.com/user-attachments/assets/a6da8ccd-0926-4fc1-bf78-5aa149dbfe4b
 
 
