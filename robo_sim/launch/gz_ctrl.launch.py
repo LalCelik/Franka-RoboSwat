@@ -19,6 +19,7 @@ from ament_index_python.packages import get_package_share_directory
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 
 from launch.actions import IncludeLaunchDescription
@@ -74,10 +75,11 @@ def prepare_launch_description():
     load_gripper = LaunchConfiguration(load_gripper_name)
     franka_hand = LaunchConfiguration(franka_hand_name)
     world_file = LaunchConfiguration('world_file')
+    use_rviz = LaunchConfiguration('use_rviz')
 
     load_gripper_launch_argument = DeclareLaunchArgument(
             load_gripper_name,
-            default_value='false',
+            default_value='true',
             description='true/false for activating the gripper')
     franka_hand_launch_argument = DeclareLaunchArgument(
             franka_hand_name,
@@ -92,7 +94,11 @@ def prepare_launch_description():
         ),
         description='Gazebo world SDF file',
     )
-
+    use_rviz_arg = DeclareLaunchArgument(
+        'use_rviz',
+        default_value='true',
+        description='Whether to launch RViz'
+    )
     # Get robot description
     robot_state_publisher = OpaqueFunction(
         function=get_robot_description,
@@ -127,13 +133,33 @@ def prepare_launch_description():
         output='screen',
     )
 
+    # Fix for rviz fixed frame bug?
+    base_frame = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='base_frame_publisher',
+        arguments=[
+            '--x', '0',
+            '--y', '0',
+            '--z', '0',
+            '--roll', '0',
+            '--pitch', '0',
+            '--yaw', '0',
+            '--frame-id', 'world',
+            '--child-frame-id', 'base',
+        ],
+        output='screen',
+    )
+
     # Visualize in RViz
     rviz_file = os.path.join(get_package_share_directory('franka_description'), 'rviz',
                              'visualize_franka.rviz')
-    rviz = Node(package='rviz2',
-             executable='rviz2',
-             name='rviz2',
-             arguments=['--display-config', rviz_file, '-f', 'world'],
+    rviz = Node(
+        package='rviz2',
+        executable='rviz2',
+        name='rviz2',
+        arguments=['--display-config', rviz_file, '-f', 'world'],
+        condition=IfCondition(use_rviz)
     )
 
     # Gazebo controllers
@@ -167,10 +193,32 @@ def prepare_launch_description():
         output='screen',
     )
 
+    gripper_controller_spawner = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=[
+            'fer_gripper',
+            '--controller-manager', '/controller_manager',
+            '--controller-manager-timeout', '60',
+            '--param-file', controller_config,
+        ],
+        output='screen',
+    )
+
+    start_gripper_controller = RegisterEventHandler(
+        OnProcessExit(
+            target_action=arm_controller_spawner,
+            on_exit=[gripper_controller_spawner],
+        )
+    )
+
     start_arm_controller = RegisterEventHandler(
         OnProcessExit(
             target_action=joint_state_broadcaster_spawner,
-            on_exit=[arm_controller_spawner],
+            on_exit=[
+                arm_controller_spawner,
+                start_gripper_controller
+            ],
         )
     )
 
@@ -188,8 +236,10 @@ def prepare_launch_description():
         load_gripper_launch_argument,
         franka_hand_launch_argument,
         world_file_arg,
+        use_rviz_arg,
         gazebo_world,
         robot_state_publisher,
+        base_frame,
         rviz,
         clock_bridge,
         spawn,

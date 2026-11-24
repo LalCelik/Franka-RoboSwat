@@ -1,7 +1,10 @@
 <launch>
+  <arg name="use_rviz" default="true"/>
+
   <group>
     <include file="$(find-pkg-share robo_sim)/launch/gz_ctrl.launch.py">
       <arg name="world_file" value="$(find-pkg-share robo_sim)/worlds/swat.world.sdf"/>
+      <arg name="use_rviz" value="$(var use_rviz)"/>
     </include>
   </group>
 

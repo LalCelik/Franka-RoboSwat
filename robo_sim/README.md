@@ -40,3 +40,6 @@ You will need to install:
 ```
 ros-lyrical-gz-ros2-control
 ```
+
+## Issues
+* For some reason, the fixed frame needs to be "base" in rviz for moveit GUI to work. It works fine without publishing a static frame, but there is an error pop up in rviz (not sure if this is a problem). As a temp fix I added a static transform publisher from world -> base in gz_ctrl.launch.xml

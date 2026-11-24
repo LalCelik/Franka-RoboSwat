@@ -8,6 +8,9 @@ controller_manager:
     fer_arm_controller:
       type: joint_trajectory_controller/JointTrajectoryController
 
+    fer_gripper:
+      type: parallel_gripper_action_controller/GripperActionController
+
 joint_state_broadcaster:
   ros__parameters:
     joints:
@@ -18,6 +21,8 @@ joint_state_broadcaster:
       - fer_joint5
       - fer_joint6
       - fer_joint7
+      - fer_finger_joint1
+      - fer_finger_joint2
 
 fer_arm_controller:
   ros__parameters:
@@ -40,3 +45,9 @@ fer_arm_controller:
     state_publish_rate: 100.0
     action_monitor_rate: 20.0
     allow_partial_joints_goal: false
+
+fer_gripper:
+  ros__parameters:
+    joint: fer_finger_joint1
+    state_publish_rate: 100.0
+    action_monitor_rate: 20.0
