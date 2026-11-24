@@ -1,0 +1,34 @@
+# Robo Sim
+Author: Jared Berry
+
+A simple Gazebo simulation for testing the robo swat code.
+
+## Quickstart
+1. Run the following command to run the robot simulation without controllers:
+    ```
+    ros2 launch robo_sim gazebo.launch.py
+    ```
+2. Run the following command to run the robot simulation with the gazebo controllers
+    ```
+    ros2 launch robot_sim gz_ctrl.launch.py
+    ```
+    After running this command, two controllers should be active. Running `ros2 control list_controllers` should display:
+    ```
+    fer_arm_controller      joint_trajectory_controller/JointTrajectoryController  active
+    joint_state_broadcaster joint_state_broadcaster/JointStateBroadcaster          active
+    ```
+3. Run the following command to run the entire robo swat simulation:
+    ```
+    TODO
+    ```
+
+## Features
+The franka ws we installed from MSR does not build any of the Gazebo simulation stuff, and it is also out of date. This package copies/modifies some of that to work with our current ROS2 build. Main changes:
+* A modified launch file for running FER arm in Gazebo.
+* A xacro file for accessing Gazebo low-level controllers without using the out-of-date stuff in MSR franka workspace.
+
+## Dependencies
+You will need to install:
+```
+ros-lyrical-gz-ros2-control
+```
