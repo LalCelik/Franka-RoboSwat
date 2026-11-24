@@ -17,10 +17,14 @@ A simple Gazebo simulation for testing the robo swat code.
     fer_arm_controller      joint_trajectory_controller/JointTrajectoryController  active
     joint_state_broadcaster joint_state_broadcaster/JointStateBroadcaster          active
     ```
-3. Run the following command to run the entire robo swat simulation:
+3. Run the following command to run the entire robo swat simulation with MoveIt:
     ```
-    TODO
+    ros2 launch robo_swat robo_sim.launch.py
     ```
+
+Video:
+
+https://github.com/user-attachments/assets/bc188691-f874-4d86-8642-c57ca738d630
 
 ## Features
 The franka ws we installed from MSR does not build any of the Gazebo simulation stuff, and it is also out of date. This package copies/modifies some of that to work with our current ROS2 build. Main changes:
