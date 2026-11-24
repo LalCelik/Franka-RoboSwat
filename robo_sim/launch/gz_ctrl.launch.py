@@ -73,6 +73,7 @@ def prepare_launch_description():
 
     load_gripper = LaunchConfiguration(load_gripper_name)
     franka_hand = LaunchConfiguration(franka_hand_name)
+    world_file = LaunchConfiguration('world_file')
 
     load_gripper_launch_argument = DeclareLaunchArgument(
             load_gripper_name,
@@ -82,6 +83,15 @@ def prepare_launch_description():
             franka_hand_name,
             default_value='franka_hand',
             description='Default value: franka_hand')
+    world_file_arg = DeclareLaunchArgument(
+        'world_file',
+        default_value=os.path.join(
+            get_package_share_directory('robo_sim'),
+            'worlds',
+            'swat.world.sdf',
+        ),
+        description='Gazebo world SDF file',
+    )
 
     # Get robot description
     robot_state_publisher = OpaqueFunction(
@@ -90,10 +100,13 @@ def prepare_launch_description():
 
     # Gazebo Sim
     pkg_ros_gz_sim = get_package_share_directory('ros_gz_sim')
-    gazebo_empty_world = IncludeLaunchDescription(
+    gazebo_world = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
-            os.path.join(pkg_ros_gz_sim, 'launch', 'gz_sim.launch.py')),
-        launch_arguments={'gz_args': 'empty.sdf -r', }.items(),
+            os.path.join(pkg_ros_gz_sim, 'launch', 'gz_sim.launch.py')
+        ),
+        launch_arguments={
+            'gz_args': [world_file, ' -r'],
+        }.items(),
     )
 
     # Bridge gazebo time to ROS
@@ -124,25 +137,6 @@ def prepare_launch_description():
     )
 
     # Gazebo controllers
-    # controller_spawner = Node(
-    #     package='controller_manager',
-    #     executable='spawner',
-    #     arguments=[
-    #         'joint_state_broadcaster',
-    #         'fer_arm_controller',
-    #         '--controller-manager',
-    #         '/controller_manager',
-    #         '--controller-manager-timeout',
-    #         '60',
-    #     ],
-    #     output='screen',
-    # )
-    # start_controllers = RegisterEventHandler(
-    #     OnProcessExit(
-    #         target_action=spawn,
-    #         on_exit=[controller_spawner],
-    #     )
-    # )
     controller_config = os.path.join(
         get_package_share_directory('robo_sim'),
         'config',
@@ -193,7 +187,8 @@ def prepare_launch_description():
     return LaunchDescription([
         load_gripper_launch_argument,
         franka_hand_launch_argument,
-        gazebo_empty_world,
+        world_file_arg,
+        gazebo_world,
         robot_state_publisher,
         rviz,
         clock_bridge,

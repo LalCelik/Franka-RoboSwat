@@ -12,8 +12,10 @@ setup(
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/launch', ['launch/gazebo.launch.py']),
         ('share/' + package_name + '/launch', ['launch/gz_ctrl.launch.py']),
+        ('share/' + package_name + '/launch', ['launch/swat_sim.launch.xml']),
         ('share/' + package_name + '/urdf', ['urdf/fer_gz.xacro']),
         ('share/' + package_name + '/config',['config/fer_controllers.yaml']),
+        ('share/' + package_name + '/worlds', ['worlds/swat.world.sdf'])
     ],
     package_data={'': ['py.typed']},
     install_requires=['setuptools'],

@@ -1,0 +1,14 @@
+<launch>
+  <group>
+    <include file="$(find-pkg-share robo_sim)/launch/gz_ctrl.launch.py">
+      <arg name="world_file" value="$(find-pkg-share robo_sim)/worlds/swat.world.sdf"/>
+    </include>
+  </group>
+
+  <node
+      pkg="ros_gz_bridge"
+      exec="parameter_bridge"
+      name="object_bridge"
+      output="screen"
+      args="/world/swat/create@ros_gz_interfaces/srv/SpawnEntity /world/swat/wrench@ros_gz_interfaces/msg/EntityWrench]gz.msgs.EntityWrench"/>
+</launch>

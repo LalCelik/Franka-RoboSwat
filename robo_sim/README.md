@@ -27,6 +27,14 @@ The franka ws we installed from MSR does not build any of the Gazebo simulation 
 * A modified launch file for running FER arm in Gazebo.
 * A xacro file for accessing Gazebo low-level controllers without using the out-of-date stuff in MSR franka workspace.
 
+## Docs
+Create entity Gazebo service:
+* https://docs.ros.org/en/jazzy/p/ros_gz_interfaces/srv/SpawnEntity.html
+* https://docs.ros.org/en/iron/p/ros_gz_interfaces/interfaces/msg/EntityFactory.html
+
+Apply entity wrench Gazebo:
+* https://github.com/gazebosim/ros_gz/issues/566
+
 ## Dependencies
 You will need to install:
 ```
