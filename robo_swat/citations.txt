@@ -1,0 +1,5 @@
+https://wiki.ros.org/cv_bridge/Tutorials/ConvertingBetweenROSImagesAndOpenCVImagesPython
+
+https://docs.ros.org/en/noetic/api/realsense2_camera/html/index-msg.html
+
+https://github.com/realsenseai/realsense-ros#parameters 

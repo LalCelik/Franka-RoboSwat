@@ -40,7 +40,7 @@ def generate_launch_description():
                 ('camera_info', 'camera_info')
             ]
         ),
-
+        
         Node(
             package='rviz2',
             executable='rviz2',
