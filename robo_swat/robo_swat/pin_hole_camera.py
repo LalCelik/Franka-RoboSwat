@@ -19,20 +19,15 @@ class PinHoleCamera(Node):
         self.bridge = CvBridge()
         self.depth_image = None
 
-        # RGB camera calibration
         self.rgb_sub = self.create_subscription(CameraInfo, "/camera/camera/color/camera_info", self.rgb_callback, 10)
-
-        # Depth aligned to RGB
         self.depth_sub = self.create_subscription(Image, "/camera/camera/aligned_depth_to_color/image_raw", self.depth_callback,10,)
 
     def rgb_callback(self, img):
-
         self.camera_model.fromCameraInfo(img)
         self.rgb_recieved = True
         self.get_logger().info("rgb received")
 
     def depth_callback(self, img):
-
         self.depth_image = self.bridge.imgmsg_to_cv2(
             img, desired_encoding="passthrough"
         )  # img to numpy array (opencv uses numpy apparently)
@@ -41,7 +36,7 @@ class PinHoleCamera(Node):
         self.get_logger().info("depth received")
 
     def pixel_to_3d(self, u, v):
-
+        
         # check img size
         height, width = self.depth_image.shape[:2]
         if not (0 <= u < width and 0 <= v < height):

@@ -1,49 +1,37 @@
 from launch import LaunchDescription
+from launch.actions import IncludeLaunchDescription
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import PathJoinSubstitution
+from launch_ros.substitutions import FindPackageShare
 from launch_ros.actions import Node
 
-def generate_launch_description():
-    return LaunchDescription([
-        # RGB Camera Node
-        Node(
-            package='v4l2_camera',
-            executable='v4l2_camera_node',
-            namespace='camera/rgb',
-            name='rgb_camera',
-            parameters=[{
-                'video_device': '/dev/video6',
-                'pixel_format': 'YUYV',
-                'output_encoding': 'rgb8',
-                'image_size': [640, 480],
-                'camera_frame_id': 'camera_rgb_optical_frame'
-            }],
-            remappings=[
-                ('image_raw', 'image_raw'),
-                ('camera_info', 'camera_info')
-            ]
-        ),
 
-        # Depth Camera Node
-        Node(
-            package='v4l2_camera',
-            executable='v4l2_camera_node',
-            namespace='camera/depth',
-            name='depth_camera',
-            parameters=[{
-                'video_device': '/dev/video4',
-                'pixel_format': 'GREY',      # Check v4l2-ctl; v4l2_camera supports YUYV, UYVY, GREY
-                'output_encoding': 'mono8',  # Use mono16 if your driver/format supports 16-bit depth
-                'image_size': [640, 480],
-                'camera_frame_id': 'camera_depth_optical_frame'
-            }],
-            remappings=[
-                ('image_raw', 'image_raw'),
-                ('camera_info', 'camera_info')
-            ]
+def roboswat_launch():
+    realsense = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution(
+                [FindPackageShare("realsense2_camera"), "launch", "rs_launch.py"]
+            )
         ),
-        
-        Node(
-            package='rviz2',
-            executable='rviz2',
-            output='log',
-        ),
-    ])
+        launch_arguments={
+            "enable_color": "true",
+            "enable_depth": "true",
+            "align_depth.enable": "true",
+            "enable_sync": "true",
+            "pointcloud.enable": "true",
+        }.items(),
+    )
+
+    # rviz
+    rviz = Node(
+        package="rviz2",
+        executable="rviz2",
+        output="log",
+    )
+
+    return LaunchDescription(
+        [
+            realsense,
+            rviz,
+        ]
+    )
