@@ -27,6 +27,7 @@ def roboswat_launch():
         package="rviz2",
         executable="rviz2",
         output="log",
+        
     )
 
     return LaunchDescription(
