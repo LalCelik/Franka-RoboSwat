@@ -13,7 +13,7 @@ def generate_launch_description():
                 'video_device': '/dev/video6',
                 'pixel_format': 'YUYV',
                 'output_encoding': 'rgb8',
-                # 'image_size': [640, 480],
+                'image_size': [640, 480],
                 'camera_frame_id': 'camera_rgb_optical_frame'
             }],
             remappings=[
@@ -32,7 +32,7 @@ def generate_launch_description():
                 'video_device': '/dev/video4',
                 'pixel_format': 'GREY',      # Check v4l2-ctl; v4l2_camera supports YUYV, UYVY, GREY
                 'output_encoding': 'mono8',  # Use mono16 if your driver/format supports 16-bit depth
-                # 'image_size': [640, 480],
+                'image_size': [640, 480],
                 'camera_frame_id': 'camera_depth_optical_frame'
             }],
             remappings=[
