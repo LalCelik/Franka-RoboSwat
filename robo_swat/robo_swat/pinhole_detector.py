@@ -7,6 +7,8 @@ from cv_bridge import CvBridge
 from geometry_msgs.msg import Point
 from robo_swat.detector import Detector
 import cv2
+from geometry_msgs.msg import TransformStamped
+from tf2_ros import TransformBroadcaster
 
 import numpy as np
 
@@ -21,34 +23,36 @@ class PinDetector(Node):
         self.bridge = CvBridge()
         self.depth_image = None
 
-        self.rgb_sub = self.create_subscription(CameraInfo, "/camera/camera/color/camera_info", self.rgb_callback, 10)
-        self.create_subscription(Image,'/camera/camera/color/image_raw',self.frame_callback,10)
-        self.header = None
+        self.cam_info_sub = self.create_subscription(CameraInfo, "/camera/camera/color/camera_info", self.info_callback, 10)
+        
+        self.create_subscription(Image,'/camera/camera/color/image_raw',self.rgb_callback,10)
         self.depth_sub = self.create_subscription(Image, "/camera/camera/aligned_depth_to_color/image_raw", self.depth_callback,10,)
+        self.header = None
+        self.tf_broadcaster = TransformBroadcaster(self)
 
         self._image = self.create_publisher(Image,'/projectile/image',10)
         self._point = self.create_publisher(Point,'/projectile/points',10)
         self.counter = 0
-        self.frame = None
+        self.rgb = None
         self.detector = Detector()
 
-    def rgb_callback(self, img):
+    def info_callback(self, img):
         '''Recieve the camera information'''
         self.camera_model.fromCameraInfo(img)
         self.rgb_recieved = True
-        self.get_logger().info("rgb received")
+        # self.get_logger().info("rgb received")
 
-    def frame_callback(self, msg):
+    def rgb_callback(self, msg):
         '''The color image'''
-        self.frame = self.bridge.imgmsg_to_cv2(msg,'bgr8')
+        self.rgb = self.bridge.imgmsg_to_cv2(msg,'bgr8')
         self.header = msg.header
 
     def depth_callback(self, msg):
         '''The ligned depth image'''
         # img to numpy array (opencv uses numpy apparently)
-        #desired_encoding="passthrough": convert to numpy array while still keeping the pixel encoding
+        # desired_encoding="passthrough": convert to numpy array while still keeping the pixel encoding
         self.depth_image = self.bridge.imgmsg_to_cv2(msg,'passthrough')
-        self.get_logger().info("depth received")
+        # self.get_logger().info("depth received")
 
     def pixel_to_3d(self, u, v):
 
@@ -69,7 +73,7 @@ class PinDetector(Node):
         elif self.depth_image.dtype == np.float32:
             depth = float(depth)
         else:
-            self.get_logger().error("depth convert didnt work")
+            # self.get_logger().error("depth convert didnt work")
             return None
 
         # check invalid depth
@@ -86,7 +90,7 @@ class PinDetector(Node):
         return X, Y, Z
 
     def convert_image(self):
-        result_img, center = self.detector.process(self.frame)
+        result_img, center = self.detector.process(self.rgb)
 
         #turn cv image into a msg
         #img has the detection result on it (the mask)
@@ -95,7 +99,7 @@ class PinDetector(Node):
         # self._image.publish(image_message)
 
         #to view
-        combined = np.hstack((self.frame, result_img))
+        combined = np.hstack((self.rgb, result_img))
         cv2.imshow('mask',combined)
         cv2.waitKey(1)
 
@@ -114,8 +118,20 @@ class PinDetector(Node):
             return 
         
         x, y, z = point
+
+        self.ball_tf(x,y,z)
         self.get_logger().info(f"Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}")
         self._point.publish(Point(x=float(x), y=float(y), z=float(z)))
+
+    def ball_tf(self,x,y,z):
+        t = TransformStamped()
+        t.header = self.header
+        t.child_frame_id = 'ball'
+        t.transform.translation.x = float(x)
+        t.transform.translation.y = float(y)
+        t.transform.translation.z = float(z)
+        t.transform.rotation.w = 1.0
+        self.tf_broadcaster.sendTransform(t)
 
 
 def main(args=None):
@@ -128,9 +144,9 @@ def main(args=None):
         while rclpy.ok():
             rclpy.spin_once(node, timeout_sec=0.1)
 
-            if node.frame is not None:
+            if node.rgb is not None:
                 node.convert_image()
-                node.frame = None
+                node.rgb = None
 
     except KeyboardInterrupt:
         pass
