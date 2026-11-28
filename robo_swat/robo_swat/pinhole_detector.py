@@ -4,6 +4,7 @@ from rclpy.node import Node
 from sensor_msgs.msg import CameraInfo, Image
 from image_geometry import PinholeCameraModel
 from cv_bridge import CvBridge
+from visualization_msgs.msg import Marker
 from geometry_msgs.msg import Point
 from robo_swat.detector import Detector
 import cv2
@@ -32,9 +33,11 @@ class PinDetector(Node):
 
         self._image = self.create_publisher(Image,'/projectile/image',10)
         self._point = self.create_publisher(Point,'/projectile/points',10)
+        self.traj_pub = self.create_publisher(Marker,'/ball_trajectory',10)
         self.counter = 0
         self.rgb = None
         self.detector = Detector()
+        self.detected_pt = []
 
     def info_callback(self, img):
         '''Recieve the camera information'''
@@ -120,8 +123,10 @@ class PinDetector(Node):
         x, y, z = point
 
         self.ball_tf(x,y,z)
-        self.get_logger().info(f"Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}")
         self._point.publish(Point(x=float(x), y=float(y), z=float(z)))
+        t = self.get_clock().now().nanoseconds / 1e9
+        self.get_logger().info(f"Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}, T={t:.3f}")    
+        self.detected_pt.append((x, y, z, t))
 
     def ball_tf(self,x,y,z):
         t = TransformStamped()
@@ -132,6 +137,70 @@ class PinDetector(Node):
         t.transform.translation.z = float(z)
         t.transform.rotation.w = 1.0
         self.tf_broadcaster.sendTransform(t)
+
+    def predict_traj(self):
+
+        # Separate the coordinates
+        X = self.detected_pt[:, 0]
+        Y = self.detected_pt[:, 1]
+        Z = self.detected_pt[:, 2]
+        t = self.detected_pt[:, 3]
+
+        # Fit a quadratic polynomial for each dimension
+        coeff_x = np.polyfit(t, X, 2)
+        coeff_y = np.polyfit(t, Y, 2)
+        coeff_z = np.polyfit(t, Z, 2)
+
+        print("X coefficients:", coeff_x)
+        print("Y coefficients:", coeff_y)
+        print("Z coefficients:", coeff_z)
+
+        # Generate timestamps
+        t_future = np.linspace(t.min(), t.max() + 0.5, 100)
+
+        # Predict positions
+        X_pred = np.polyval(coeff_x, t_future)
+        Y_pred = np.polyval(coeff_y, t_future)
+        Z_pred = np.polyval(coeff_z, t_future)
+
+        trajectory = np.column_stack((
+            X_pred,
+            Y_pred,
+            Z_pred
+        ))
+
+        # Create Marker message
+        marker = Marker()
+
+        marker.header.frame_id = 'camera_link'  # Change to your actual frame
+        marker.header.stamp = self.get_clock().now().to_msg()
+
+        marker.ns = 'ball_trajectory'
+        marker.id = 0
+
+        marker.type = Marker.LINE_STRIP
+        marker.action = Marker.ADD
+
+        # Line thickness
+        marker.scale.x = 0.015
+
+        # Green color
+        marker.color.r = 0.0
+        marker.color.g = 1.0
+        marker.color.b = 0.0
+        marker.color.a = 1.0
+
+        # Add predicted points
+        for position in trajectory:
+            point = Point()
+            point.x = float(position[0])
+            point.y = float(position[1])
+            point.z = float(position[2])
+
+            marker.points.append(point)
+
+        # Publish
+        self.traj_pub.publish(marker)
 
 
 def main(args=None):
