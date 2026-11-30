@@ -27,6 +27,8 @@ class PinDetector(Node):
 
         self.bridge = CvBridge()
         self.depth_image = None
+        self.ekf = EKFTrajectoryEstimator()
+        self.wls = WLSTrajectoryEstimator()
 
         self.cam_info_sub = self.create_subscription(CameraInfo, "/camera/camera/color/camera_info", self.info_callback, 10)
         
@@ -35,7 +37,7 @@ class PinDetector(Node):
         self.header = None
         self.tf_broadcaster = TransformBroadcaster(self)
 
-             # RViz visualization markers for both methods
+        # RViz visualization markers for both methods
         self.ekf_marker_pub = self.create_publisher(Marker, '/ball_trajectory/ekf', 10)
         self.wls_marker_pub = self.create_publisher(Marker, '/ball_trajectory/wls', 10)
 
