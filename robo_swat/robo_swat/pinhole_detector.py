@@ -6,7 +6,7 @@ from builtin_interfaces.msg import Time
 from image_geometry import PinholeCameraModel
 from cv_bridge import CvBridge
 from visualization_msgs.msg import Marker
-from geometry_msgs.msg import Point
+from geometry_msgs.msg import Point, PointStamped
 from robo_swat.detector import Detector
 from robo_swat.trajectory_estimators import EKFTrajectoryEstimator
 from robo_swat.trajectory_estimators import WLSTrajectoryEstimator
@@ -44,12 +44,14 @@ class PinDetector(Node):
         self.wls_path_pub = self.create_publisher(Path, '/ball_trajectory/wls_path', 10)
 
         self._image = self.create_publisher(Image,'/projectile/image',10)
-        self._point = self.create_publisher(Point,'/projectile/points',10)
+        self._point = self.create_publisher(PointStamped,'/projectile/points',10)
         self.traj_pub = self.create_publisher(Marker,'/ball_trajectory',10)
         self.counter = 0
         self.rgb = None
         self.detector = Detector()
         self.detected_pt = []
+        self.ekf = EKFTrajectoryEstimator()
+        self.wls = WLSTrajectoryEstimator()
 
     def info_callback(self, img):
         '''Recieve the camera information'''
@@ -135,13 +137,20 @@ class PinDetector(Node):
         x, y, z = point
 
         self.ball_tf(x,y,z)
-        self._point.publish(Point(x=float(x), y=float(y), z=float(z)))
+
+        # self._point.publish(Point(x=float(x), y=float(y), z=float(z)))
         if self.header is not None and (
             self.header.stamp.sec != 0 or self.header.stamp.nanosec != 0
         ):
             t = self.header.stamp.sec + self.header.stamp.nanosec * 1e-9
         else:
             t = self.get_clock().now().nanoseconds * 1e-9
+
+        p = PointStamped()
+        p.header.stamp = self._stamp_from_sec(t)
+        p.header.frame_id = self.header.frame_id
+        p.point.x, p.point.y, p.point.z = float(x), float(y), float(z)
+        self._point.publish(p)
 
         self.get_logger().info(f'Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}, T={t:.3f}')
         self.detected_pt.append((x, y, z, t))
