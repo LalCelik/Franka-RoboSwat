@@ -15,7 +15,9 @@ setup(
         ('share/' + package_name + '/launch', ['launch/swat_sim.launch.xml']),
         ('share/' + package_name + '/urdf', ['urdf/fer_gz.xacro']),
         ('share/' + package_name + '/config',['config/fer_controllers.yaml']),
-        ('share/' + package_name + '/worlds', ['worlds/swat.world.sdf'])
+        ('share/' + package_name + '/config', ['config/sim.yaml']),
+        ('share/' + package_name + '/worlds', ['worlds/swat.world.sdf']),
+        ('share/' + package_name + '/models/ball', ['models/ball/model.sdf']),
     ],
     package_data={'': ['py.typed']},
     install_requires=['setuptools'],
@@ -31,6 +33,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'ball_spawner = robo_sim.ball_spawner:main',
         ],
     },
 )

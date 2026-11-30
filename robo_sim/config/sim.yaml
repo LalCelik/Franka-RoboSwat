@@ -1,0 +1,9 @@
+/**:
+  ros__parameters:
+    cv_noise: 0.01
+    cv_rate: 30.0
+    position:
+      - 2.0
+      - 1.0
+      - 0.5
+    force: 400.0

@@ -21,6 +21,11 @@ A simple Gazebo simulation for testing the robo swat code.
     ```
     ros2 launch robo_swat robo_sim.launch.py
     ```
+4. Balls can be spawned using this service:
+    ```
+    ros2 service call /spawn_ball std_srvs/srv/Empty
+    ```
+    Starting ball position and force magnitude can be modified in `sim.yaml`.
 
 Video:
 
@@ -30,6 +35,7 @@ https://github.com/user-attachments/assets/bc188691-f874-4d86-8642-c57ca738d630
 The franka ws we installed from MSR does not build any of the Gazebo simulation stuff, and it is also out of date. This package copies/modifies some of that to work with our current ROS2 build. Main changes:
 * A modified launch file for running FER arm in Gazebo.
 * A xacro file for accessing Gazebo low-level controllers without using the out-of-date stuff in MSR franka workspace.
+* A node that enables a user to spawn ball projectiles. Node also publishes noisy CV position detection estimates of the ball to simulate the CV pose outputs.
 
 ## Docs
 Create entity Gazebo service:
@@ -38,6 +44,9 @@ Create entity Gazebo service:
 
 Apply entity wrench Gazebo:
 * https://github.com/gazebosim/ros_gz/issues/566
+
+Gazebo transport for reading ball poses:
+* https://gazebosim.org/libs/transport/
 
 ## Dependencies
 You will need to install:

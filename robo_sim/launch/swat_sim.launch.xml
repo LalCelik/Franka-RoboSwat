@@ -14,4 +14,8 @@
       name="object_bridge"
       output="screen"
       args="/world/swat/create@ros_gz_interfaces/srv/SpawnEntity /world/swat/wrench@ros_gz_interfaces/msg/EntityWrench]gz.msgs.EntityWrench"/>
+
+  <node pkg="robo_sim" exec="ball_spawner" name="ball_spawner" output="screen">
+    <param from="$(find-pkg-share robo_sim)/config/sim.yaml"/>
+  </node>
 </launch>

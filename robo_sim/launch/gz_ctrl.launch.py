@@ -116,7 +116,7 @@ def prepare_launch_description():
     )
 
     # Bridge gazebo time to ROS
-    clock_bridge = Node(
+    gz_bridge = Node(
         package='ros_gz_bridge',
         executable='parameter_bridge',
         arguments=[
@@ -241,7 +241,7 @@ def prepare_launch_description():
         robot_state_publisher,
         base_frame,
         rviz,
-        clock_bridge,
+        gz_bridge,
         spawn,
         start_controllers,
     ])
