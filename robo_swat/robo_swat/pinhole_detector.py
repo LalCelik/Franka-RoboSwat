@@ -2,13 +2,17 @@ import rclpy
 from rclpy.node import Node
 
 from sensor_msgs.msg import CameraInfo, Image
+from builtin_interfaces.msg import Time
 from image_geometry import PinholeCameraModel
 from cv_bridge import CvBridge
 from visualization_msgs.msg import Marker
 from geometry_msgs.msg import Point
 from robo_swat.detector import Detector
+from robo_swat.trajectory_estimators import EKFTrajectoryEstimator
+from robo_swat.trajectory_estimators import WLSTrajectoryEstimator
 import cv2
-from geometry_msgs.msg import TransformStamped
+from geometry_msgs.msg import TransformStamped, PoseStamped
+from nav_msgs.msg import Path
 from tf2_ros import TransformBroadcaster
 
 import numpy as np
@@ -30,6 +34,14 @@ class PinDetector(Node):
         self.depth_sub = self.create_subscription(Image, "/camera/camera/aligned_depth_to_color/image_raw", self.depth_callback,10,)
         self.header = None
         self.tf_broadcaster = TransformBroadcaster(self)
+
+             # RViz visualization markers for both methods
+        self.ekf_marker_pub = self.create_publisher(Marker, '/ball_trajectory/ekf', 10)
+        self.wls_marker_pub = self.create_publisher(Marker, '/ball_trajectory/wls', 10)
+
+        # Timed trajectory paths for downstream robotcontrol nodes
+        self.ekf_path_pub = self.create_publisher(Path, '/ball_trajectory/ekf_path', 10)
+        self.wls_path_pub = self.create_publisher(Path, '/ball_trajectory/wls_path', 10)
 
         self._image = self.create_publisher(Image,'/projectile/image',10)
         self._point = self.create_publisher(Point,'/projectile/points',10)
@@ -124,9 +136,20 @@ class PinDetector(Node):
 
         self.ball_tf(x,y,z)
         self._point.publish(Point(x=float(x), y=float(y), z=float(z)))
-        t = self.get_clock().now().nanoseconds / 1e9
-        self.get_logger().info(f"Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}, T={t:.3f}")    
+        if self.header is not None and (
+            self.header.stamp.sec != 0 or self.header.stamp.nanosec != 0
+        ):
+            t = self.header.stamp.sec + self.header.stamp.nanosec * 1e-9
+        else:
+            t = self.get_clock().now().nanoseconds * 1e-9
+
+        self.get_logger().info(f'Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}, T={t:.3f}')
         self.detected_pt.append((x, y, z, t))
+
+        pos = (x, y, z)
+        self.ekf.update(pos, t)
+        self.wls.update(pos, t)
+        self.publish_trajectories()
 
     def ball_tf(self,x,y,z):
         t = TransformStamped()
@@ -138,71 +161,79 @@ class PinDetector(Node):
         t.transform.rotation.w = 1.0
         self.tf_broadcaster.sendTransform(t)
 
-    def predict_traj(self):
+    def _stamp_from_sec(self, t_sec):
+     """Convert float seconds to a ROS2 Time message."""
+     sec = int(t_sec)
+     nanosec = int(round((t_sec - sec) * 1e9))
+     if nanosec >= 1_000_000_000:
+         sec += 1
+         nanosec -= 1_000_000_000
+     return Time(sec=sec, nanosec=nanosec)
 
-        # Separate the coordinates
-        X = self.detected_pt[:, 0]
-        Y = self.detected_pt[:, 1]
-        Z = self.detected_pt[:, 2]
-        t = self.detected_pt[:, 3]
+    def _publish_prediction(self, pred, marker_pub, path_pub, ns, color_rgba):
+        """Publish a TrajectoryPrediction as both a Marker LINE_STRIP and a nav_msgs/Path."""
+        if pred is None:
+            return
 
-        # Fit a quadratic polynomial for each dimension
-        coeff_x = np.polyfit(t, X, 2)
-        coeff_y = np.polyfit(t, Y, 2)
-        coeff_z = np.polyfit(t, Z, 2)
+        frame_id = self.header.frame_id if self.header is not None else 'camera_color_optical_frame'
+        ref_stamp = self._stamp_from_sec(pred.t_ref)
 
-        print("X coefficients:", coeff_x)
-        print("Y coefficients:", coeff_y)
-        print("Z coefficients:", coeff_z)
-
-        # Generate timestamps
-        t_future = np.linspace(t.min(), t.max() + 0.5, 100)
-
-        # Predict positions
-        X_pred = np.polyval(coeff_x, t_future)
-        Y_pred = np.polyval(coeff_y, t_future)
-        Z_pred = np.polyval(coeff_z, t_future)
-
-        trajectory = np.column_stack((
-            X_pred,
-            Y_pred,
-            Z_pred
-        ))
-
-        # Create Marker message
         marker = Marker()
-
-        marker.header.frame_id = 'camera_link'  # Change to your actual frame
-        marker.header.stamp = self.get_clock().now().to_msg()
-
-        marker.ns = 'ball_trajectory'
+        marker.header.frame_id = frame_id
+        marker.header.stamp = ref_stamp
+        marker.ns = ns
         marker.id = 0
-
         marker.type = Marker.LINE_STRIP
         marker.action = Marker.ADD
-
-        # Line thickness
         marker.scale.x = 0.015
+        marker.color.r, marker.color.g, marker.color.b, marker.color.a = color_rgba
 
-        # Green color
-        marker.color.r = 0.0
-        marker.color.g = 1.0
-        marker.color.b = 0.0
-        marker.color.a = 1.0
+        path = Path()
+        path.header.frame_id = frame_id
+        path.header.stamp = ref_stamp
 
-        # Add predicted points
-        for position in trajectory:
-            point = Point()
-            point.x = float(position[0])
-            point.y = float(position[1])
-            point.z = float(position[2])
+        for t_pt, pos in zip(pred.times, pred.positions):
+            pt = Point(x=float(pos[0]), y=float(pos[1]), z=float(pos[2]))
+            marker.points.append(pt)
 
-            marker.points.append(point)
+            pose = PoseStamped()
+            pose.header.frame_id = frame_id
+            pose.header.stamp = self._stamp_from_sec(float(t_pt))
+            pose.pose.position = pt
+            pose.pose.orientation.w = 1.0
+            path.poses.append(pose)
 
-        # Publish
-        self.traj_pub.publish(marker)
+        marker_pub.publish(marker)
+        path_pub.publish(path)
 
+    def publish_trajectories(self):
+        """Roll out and publish both EKF and WLS trajectory predictions."""
+        ekf_pred = self.ekf.predict(horizon_s=0.20, dt_step=0.004)
+        wls_pred = self.wls.predict(horizon_s=0.20, dt_step=0.004)
 
+        self._publish_prediction(
+            ekf_pred,
+            self.ekf_marker_pub,
+            self.ekf_path_pub,
+            ns='ball_trajectory_ekf',
+            color_rgba=(0.0, 0.8, 1.0, 1.0),  # Cyan for EKF
+        )
+        self._publish_prediction(
+            wls_pred,
+            self.wls_marker_pub,
+            self.wls_path_pub,
+            ns='ball_trajectory_wls',
+            color_rgba=(0.0, 1.0, 0.0, 1.0),  # Green for WLS
+        )
+
+        if ekf_pred is not None and wls_pred is not None:
+            ekf_end = ekf_pred.positions[-1]
+            wls_end = wls_pred.positions[-1]
+            self.get_logger().info(
+                f'EKF +200ms=({ekf_end[0]:.3f},{ekf_end[1]:.3f},{ekf_end[2]:.3f}) '
+                f'| WLS +200ms=({wls_end[0]:.3f},{wls_end[1]:.3f},{wls_end[2]:.3f})'
+            )
+            
 def main(args=None):
 
     rclpy.init(args=args)
