@@ -1,6 +1,22 @@
 import cv2
 import numpy as np
 
+''' 
+Ideas:
+OpenCV:
+- check if circle
+- check size
+- check if moving
+- limit depth
+
+with YOLO:
+- use open cv to identify potential ball send to yolo to confirm
+since sending smaller img it takes shorter (has enough time to check 2 or 3 times)
+
+Slow:
+- staight YOLO
+'''
+
 class Detector:
     def find_Pen(self, images):
         #BGR to HSV
@@ -23,9 +39,22 @@ class Detector:
         approx = None
         center = None
         ellipse_contour = None
+        circle_contour = []
+
+        for c in contours:
+                    area = cv2.contourArea(c)
+                    perimeter = cv2.arcLength(c, True)
+
+                    if perimeter == 0 or area < 100:
+                        continue
+                    circularity = (4 * np.pi * area) / (perimeter ** 2)
+                    if circularity > 0.85:
+                        circle_contour.append(c)
+
+        # contours = circle_contour
 
         if(contours):
-            contour = max(contours, key=cv2.contourArea)
+            contour = max(contours, key=cv2.contourArea) #cv2.contourArea = biggest cv2.contourArea
             contour = cv2.convexHull(contour)
 
             if(len(contour) >= 5):
@@ -38,7 +67,14 @@ class Detector:
                 center = (center_x, center_y)
         return contours, ellipse_contour, approx, center
 
-    def process(self, frame):
+    #1.5 meters
+    def process(self, frame, depth=None, far_mm=1000, near_mm=300):
+        if(depth is None):
+            print("oh noh:(((")
+        if depth is not None:
+            depth3 = np.dstack((depth,depth,depth))
+            frame = np.where((depth3 < near_mm) | (depth3 > far_mm),153,frame).astype(np.uint8)
+            
         blurred = cv2.blur(frame, (5, 5))
         result_img, mask = self.find_Pen(blurred)
         contours, ellipse_contour, approx, center_pt = self.contour(mask)

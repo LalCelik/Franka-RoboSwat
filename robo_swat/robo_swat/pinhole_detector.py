@@ -107,7 +107,7 @@ class PinDetector(Node):
         return X, Y, Z
 
     def convert_image(self):
-        result_img, center = self.detector.process(self.rgb)
+        result_img, center = self.detector.process(self.rgb, self.depth_image)
 
         #turn cv image into a msg
         #img has the detection result on it (the mask)
@@ -152,7 +152,7 @@ class PinDetector(Node):
         p.point.x, p.point.y, p.point.z = float(x), float(y), float(z)
         self._point.publish(p)
 
-        self.get_logger().info(f'Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}, T={t:.3f}')
+        # self.get_logger().info(f'Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}, T={t:.3f}')
         self.detected_pt.append((x, y, z, t))
 
         pos = (x, y, z)
@@ -238,10 +238,10 @@ class PinDetector(Node):
         if ekf_pred is not None and wls_pred is not None:
             ekf_end = ekf_pred.positions[-1]
             wls_end = wls_pred.positions[-1]
-            self.get_logger().info(
-                f'EKF +200ms=({ekf_end[0]:.3f},{ekf_end[1]:.3f},{ekf_end[2]:.3f}) '
-                f'| WLS +200ms=({wls_end[0]:.3f},{wls_end[1]:.3f},{wls_end[2]:.3f})'
-            )
+            # self.get_logger().info(
+            #     f'EKF +200ms=({ekf_end[0]:.3f},{ekf_end[1]:.3f},{ekf_end[2]:.3f}) '
+            #     f'| WLS +200ms=({wls_end[0]:.3f},{wls_end[1]:.3f},{wls_end[2]:.3f})'
+            # )
             
 def main(args=None):
 
