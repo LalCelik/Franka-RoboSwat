@@ -9,7 +9,7 @@ from visualization_msgs.msg import Marker
 from geometry_msgs.msg import Point, PointStamped
 from robo_swat.detector import Detector
 from robo_swat.trajectory_estimators import EKFTrajectoryEstimator
-from robo_swat.trajectory_estimators import WLSTrajectoryEstimator
+from robo_swat.wls_ployfit import WLSTrajectoryEstimator
 import cv2
 from geometry_msgs.msg import TransformStamped, PoseStamped
 from nav_msgs.msg import Path
