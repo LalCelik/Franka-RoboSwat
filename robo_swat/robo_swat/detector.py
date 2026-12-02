@@ -1,7 +1,6 @@
 import cv2
 import numpy as np
 
-
 class Detector:
     def find_Pen(self, images):
         #BGR to HSV
@@ -20,38 +19,24 @@ class Detector:
 
     #join the points that have the same color or intensity
     def contour(self, mask):
-        contours, hierarchy = cv2.findContours(
-            mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-        )
+        contours, hierarchy = cv2.findContours(mask, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+        approx = None
+        center = None
+        ellipse_contour = None
 
-        detections = []
-
-        for i, contour in enumerate(contours):
-            area = cv2.contourArea(contour)
-
-            # Ignore small contours (noise)
-            if area < 100:
-                continue
-
+        if(contours):
+            contour = max(contours, key=cv2.contourArea)
             contour = cv2.convexHull(contour)
 
-            center = None
-            ellipse_contour = None
-
-            if len(contour) >= 5:
+            if(len(contour) >= 5):
                 ellipse = cv2.fitEllipse(contour)
-
+                mask_bgr = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR) #elipse can't take in gray mask
+                ellipse_contour = cv2.ellipse(mask_bgr, ellipse,(0,255,0),2)
                 (xc, yc), (axes_width, axes_height), angle = ellipse
-                center = (int(xc), int(yc))
-
-            detections.append({
-                "id": i,
-                "contour": contour,
-                "center": center,
-                "area": area
-            })
-
-        return detections
+                center_x = int(xc)
+                center_y = int(yc)
+                center = (center_x, center_y)
+        return contours, ellipse_contour, approx, center
 
     def process(self, frame):
         blurred = cv2.blur(frame, (5, 5))
