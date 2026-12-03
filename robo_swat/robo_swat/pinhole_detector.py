@@ -6,10 +6,9 @@ from builtin_interfaces.msg import Time
 from image_geometry import PinholeCameraModel
 from cv_bridge import CvBridge
 from visualization_msgs.msg import Marker
-from geometry_msgs.msg import Point
+from geometry_msgs.msg import Point, PointStamped
 from robo_swat.detector import Detector
-from robo_swat.trajectory_estimators import EKFTrajectoryEstimator
-from robo_swat.trajectory_estimators import WLSTrajectoryEstimator
+from robo_swat.trajectory_estimators import EKFTrajectoryEstimator, WLSTrajectoryEstimator
 import cv2
 from geometry_msgs.msg import TransformStamped, PoseStamped
 from nav_msgs.msg import Path
@@ -46,12 +45,14 @@ class PinDetector(Node):
         self.wls_path_pub = self.create_publisher(Path, '/ball_trajectory/wls_path', 10)
 
         self._image = self.create_publisher(Image,'/projectile/image',10)
-        self._point = self.create_publisher(Point,'/projectile/points',10)
+        self._point = self.create_publisher(PointStamped,'/projectile/points',10)
         self.traj_pub = self.create_publisher(Marker,'/ball_trajectory',10)
         self.counter = 0
         self.rgb = None
         self.detector = Detector()
         self.detected_pt = []
+        self.ekf = EKFTrajectoryEstimator()
+        self.wls = WLSTrajectoryEstimator()
 
     def info_callback(self, img):
         '''Recieve the camera information'''
@@ -107,7 +108,7 @@ class PinDetector(Node):
         return X, Y, Z
 
     def convert_image(self):
-        result_img, center = self.detector.process(self.rgb)
+        result_img, center = self.detector.process(self.rgb, self.depth_image)
 
         #turn cv image into a msg
         #img has the detection result on it (the mask)
@@ -137,7 +138,8 @@ class PinDetector(Node):
         x, y, z = point
 
         self.ball_tf(x,y,z)
-        self._point.publish(Point(x=float(x), y=float(y), z=float(z)))
+
+        # self._point.publish(Point(x=float(x), y=float(y), z=float(z)))
         if self.header is not None and (
             self.header.stamp.sec != 0 or self.header.stamp.nanosec != 0
         ):
@@ -145,12 +147,19 @@ class PinDetector(Node):
         else:
             t = self.get_clock().now().nanoseconds * 1e-9
 
-        self.get_logger().info(f'Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}, T={t:.3f}')
+        p = PointStamped()
+        p.header.stamp = self._stamp_from_sec(t)
+        p.header.frame_id = self.header.frame_id
+        p.point.x, p.point.y, p.point.z = float(x), float(y), float(z)
+        self._point.publish(p)
+
+        # self.get_logger().info(f'Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}, T={t:.3f}')
         self.detected_pt.append((x, y, z, t))
 
         pos = (x, y, z)
         self.ekf.update(pos, t)
         self.wls.update(pos, t)
+        self.wls.fit_plane()
         self.publish_trajectories()
 
     def ball_tf(self,x,y,z):
@@ -231,10 +240,10 @@ class PinDetector(Node):
         if ekf_pred is not None and wls_pred is not None:
             ekf_end = ekf_pred.positions[-1]
             wls_end = wls_pred.positions[-1]
-            self.get_logger().info(
-                f'EKF +200ms=({ekf_end[0]:.3f},{ekf_end[1]:.3f},{ekf_end[2]:.3f}) '
-                f'| WLS +200ms=({wls_end[0]:.3f},{wls_end[1]:.3f},{wls_end[2]:.3f})'
-            )
+            # self.get_logger().info(
+            #     f'EKF +200ms=({ekf_end[0]:.3f},{ekf_end[1]:.3f},{ekf_end[2]:.3f}) '
+            #     f'| WLS +200ms=({wls_end[0]:.3f},{wls_end[1]:.3f},{wls_end[2]:.3f})'
+            # )
             
 def main(args=None):
 
