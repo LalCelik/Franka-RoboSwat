@@ -13,6 +13,10 @@ setup(
         ('share/' + package_name + '/launch', ['launch/robo_sim.launch.py']),
         ('share/' + package_name + '/launch', ['launch/roboswat.launch.py']),
         ('share/' + package_name + '/launch', ['launch/predictor.launch.py']),
+        ('share/' + package_name + '/launch', ['launch/calib_test.launch.py']),
+        ('share/' + package_name + '/config', ['config/planning_scene.yaml']),
+        ('share/' + package_name + '/config', ['config/calib.yaml']),
+        ('share/' + package_name + '/config', ['config/tags.yaml']),
     ],
     package_data={'': ['py.typed']},
     install_requires=['setuptools'],
@@ -30,6 +34,7 @@ setup(
         'console_scripts': [
         'pindetector = robo_swat.pinhole_detector:main',
         'evaluator = robo_swat.evaluator:main',
+        'calibration_tester = robo_swat.calib_tester:main',
     ],
     },
 )

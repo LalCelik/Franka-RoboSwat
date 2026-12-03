@@ -1,0 +1,5 @@
+/**:
+  ros__parameters:
+    april_tag:
+      translation: [1.416, 0.134, -0.503]
+      rotation: [0.56, -0.21, -0.458, 0.658]
