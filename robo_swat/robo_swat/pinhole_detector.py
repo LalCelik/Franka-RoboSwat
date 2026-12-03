@@ -8,8 +8,7 @@ from cv_bridge import CvBridge
 from visualization_msgs.msg import Marker
 from geometry_msgs.msg import Point, PointStamped
 from robo_swat.detector import Detector
-from robo_swat.trajectory_estimators import EKFTrajectoryEstimator
-from robo_swat.wls_ployfit import WLSTrajectoryEstimator
+from robo_swat.trajectory_estimators import EKFTrajectoryEstimator, WLSTrajectoryEstimator
 import cv2
 from geometry_msgs.msg import TransformStamped, PoseStamped
 from nav_msgs.msg import Path
@@ -158,6 +157,7 @@ class PinDetector(Node):
         pos = (x, y, z)
         self.ekf.update(pos, t)
         self.wls.update(pos, t)
+        self.wls.fit_plane()
         self.publish_trajectories()
 
     def ball_tf(self,x,y,z):
