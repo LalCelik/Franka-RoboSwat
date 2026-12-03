@@ -68,7 +68,7 @@ class Detector:
         return contours, ellipse_contour, approx, center
 
     #1.5 meters
-    def process(self, frame, depth=None, far_mm=1000, near_mm=300):
+    def process(self, frame, depth=None, far_mm=2000, near_mm=300):
         if(depth is None):
             print("oh noh:(((")
         if depth is not None:
