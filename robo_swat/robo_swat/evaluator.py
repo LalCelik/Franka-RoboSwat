@@ -48,8 +48,8 @@ class PredictionEvaluator(Node):
         super().__init__('prediction_evaluator')
 
         self.declare_parameter('true_position_topic', '/projectile/points')
-        self.declare_parameter('ekf_path_topic', '/ball_trajectory/ekf_path')
-        self.declare_parameter('wls_path_topic', '/ball_trajectory/wls_path')
+        self.declare_parameter')
+        self.declare_parameter('wls_path_topic', '/ball_trajectory/wls_path('ekf_path_topic', '/ball_trajectory/ekf_path')
         self.declare_parameter('session_timeout_sec', 0.5)
         # Bin width should match the camera frame period (30 fps -> 1/30 s).
         self.declare_parameter('horizon_bin_sec', 1.0 / 30.0)
