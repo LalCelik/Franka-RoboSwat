@@ -11,6 +11,8 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/launch', ['launch/robo_sim.launch.py']),
+        ('share/' + package_name + '/launch', ['launch/roboswat.launch.py']),
+        ('share/' + package_name + '/launch', ['launch/predictor.launch.py']),
     ],
     package_data={'': ['py.typed']},
     install_requires=['setuptools'],
@@ -26,6 +28,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-        ],
+        'pindetector = robo_swat.pinhole_detector:main',
+        'evaluator = robo_swat.evaluator:main',
+    ],
     },
 )
