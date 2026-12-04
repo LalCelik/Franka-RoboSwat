@@ -2,10 +2,10 @@
   ros__parameters:
     image_transport: raw
     family: 36h11
-    size: 0.06
+    size: 0.055
     tag:
       ids: [0]
       frames: [tag_0]
-      sizes: [0.06]
+      sizes: [0.055]
 
 

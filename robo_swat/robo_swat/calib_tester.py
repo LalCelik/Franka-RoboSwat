@@ -58,7 +58,7 @@ class CalibrationTester(Node):
     def __init__(self):
         super().__init__('calibration_tester')
 
-        self.motion_interface = MotionPlanningInterface(self)
+        # self.motion_interface = MotionPlanningInterface(self)
 
         self.num_joints = 7  # TODO: Get dynamically
         self.is_scene_loaded = False
@@ -89,7 +89,12 @@ class CalibrationTester(Node):
         # TODO: Solve for world to camera transform based on loaded calibration and known transform to tag from world 
     
     def create_base_to_camera(self):
-        base_to_tag = translation_matrix([0.075, 0.0, 0.055])
+        base_to_tag = np.array([
+            [0.0,  0.0, 1.0,  0.076],
+            [1.0,  0.0,  0.0,  0.0],
+            [0.0, 1.0,  0.0, 0.0675],
+            [0.0,  0.0,  0.0,  1.0],
+        ])
 
         camera_to_tag = concatenate_matrices(
             translation_matrix(self.tag_transform),
