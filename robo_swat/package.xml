@@ -13,6 +13,8 @@
   <test_depend>ament_pep257</test_depend>
   <test_depend>ament_xmllint</test_depend>
   <test_depend>python3-pytest</test_depend>
+
+  <exec_depend>apriltag_ros</exec_depend>
   <exec_depend>image_geometry</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>std_msgs</exec_depend>
@@ -25,6 +27,10 @@
   <exec_depend>visualization_msgs</exec_depend>
   <exec_depend>robotcontrol</exec_depend>
   <exec_depend>robo_sim</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>tf2_geometry_msgs</exec_depend>
+  <exec_depend>tf_transformations</exec_depend>
+
 
   <export>
     <build_type>ament_python</build_type>

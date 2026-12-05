@@ -1,0 +1,8 @@
+/**:
+  ros__parameters:
+    tag_base:
+      translation: [1.323, 0.095, -0.284]
+      rotation: [-0.330, 0.615, 0.631, -0.338]
+    tag_end:
+      translation: [1.323, 0.095, -0.284]
+      rotation: [-0.330, 0.615, 0.631, -0.338]

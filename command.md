@@ -17,3 +17,7 @@ To run task pep8 formatter: `ctrl + shift + B`
 
 <!-- to check if there are errors with the launch
 ros2 param get /picker arm_joints.names -->
+
+`ros2 run apriltag_ros apriltag_node --ros-args   -r image_rect:=/camera/camera/color/image_raw   -r camera_info:=/camera/camera/color/camera_info   --params-file ~/phd/ws/hw3-pt2/src/F26_hw3_Group2/robo_swat/config/tags.yaml`
+
+Calibration: `ros2 run tf2_ros tf2_echo camera_link tag_0`

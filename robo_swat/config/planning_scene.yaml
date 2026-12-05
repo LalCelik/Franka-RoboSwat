@@ -1,0 +1,7 @@
+/**:
+  ros__parameters:
+    scene:
+      objects: ["table"]
+      table:
+        size: [1.2, 1.4, 0.05]
+        position: [0.5, 0.0, -0.025]
