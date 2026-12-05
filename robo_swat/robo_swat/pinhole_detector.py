@@ -54,6 +54,8 @@ class PinDetector(Node):
         self.rgb = None
         self.detector = Detector()
         self.detected_pt = []
+        self.last_point = None
+        
         
         self.get_logger().info('pindetector: base-frame version')
 
@@ -142,6 +144,8 @@ class PinDetector(Node):
         
         x, y, z = point
 
+
+        
         self.ball_tf(x,y,z)
 
         # self._point.publish(Point(x=float(x), y=float(y), z=float(z)))
@@ -153,15 +157,18 @@ class PinDetector(Node):
             t = self.get_clock().now().nanoseconds * 1e-9
 
         p = PointStamped()
-        p.header.stamp = self._stamp_from_sec(t)
-        p.header.frame_id = self.header.frame_id
-        p.point.x, p.point.y, p.point.z = float(x), float(y), float(z)
+
+        pos = (x, y, z)
+        src_frame_id = self.header.frame_id if self.header is not None else 'camera_color_optical_frame'
+        p.point = self.to_base(pos, src_frame_id)
+        p.header.stamp = self.get_clock().now().to_msg()
+
+        
         self._point.publish(p)
 
         # self.get_logger().info(f'Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}, T={t:.3f}')
         self.detected_pt.append((x, y, z, t))
 
-        pos = (x, y, z)
         self.ekf.update(pos, t)
         self.wls.update(pos, t)
         self.wls.fit_plane()
@@ -220,11 +227,11 @@ class PinDetector(Node):
         path.header.stamp = ref_stamp
 
         for t_pt, pos in zip(pred.times, pred.positions):
-            try:
-                pt = self.to_base(pos, src_frame_id)
-            except Exception:
-                return
-            # pt = Point(x=float(pos[0]), y=float(pos[1]), z=float(pos[2]))
+            # try:
+            #     pt = self.to_base(pos, src_frame_id)
+            # except Exception:
+            #     return
+            pt = Point(x=float(pos[0]), y=float(pos[1]), z=float(pos[2]))
             marker.points.append(pt)
 
             pose = PoseStamped()
