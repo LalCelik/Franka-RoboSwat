@@ -14,6 +14,7 @@ from geometry_msgs.msg import TransformStamped, PoseStamped
 from nav_msgs.msg import Path
 from tf2_ros import TransformBroadcaster,Buffer,TransformListener
 import tf2_geometry_msgs
+import message_filters
 
 import numpy as np
 
@@ -34,8 +35,15 @@ class PinDetector(Node):
 
         self.cam_info_sub = self.create_subscription(CameraInfo, "/camera/camera/color/camera_info", self.info_callback, 10)
         
-        self.create_subscription(Image,'/camera/camera/color/image_raw',self.rgb_callback,10)
-        self.depth_sub = self.create_subscription(Image, "/camera/camera/aligned_depth_to_color/image_raw", self.depth_callback,10,)
+        # self.create_subscription(Image,'/camera/camera/color/image_raw',self.rgb_callback,10)
+        # self.depth_sub = self.create_subscription(Image, "/camera/camera/aligned_depth_to_color/image_raw", self.depth_callback,10,)
+
+        rgb_sub = message_filters.Subscriber(self,Image,'/camera/camera/color/image_raw')
+        depth_sub = message_filters.Subscriber(self,Image,'/camera/camera/aligned_depth_to_color/image_raw')
+        #The largest timestep allowed between frames is less than frame period, so frames should be matched...
+        self.sync = message_filters.ApproximateTimeSynchronizer([rgb_sub,depth_sub],10,0.02)
+        self.sync.registerCallback(self.sync_callback)
+
         self.header = None
         self.tf_broadcaster = TransformBroadcaster(self)
 
@@ -47,6 +55,12 @@ class PinDetector(Node):
         self.ekf_path_pub = self.create_publisher(Path, '/ball_trajectory/ekf_path', 10)
         self.wls_path_pub = self.create_publisher(Path, '/ball_trajectory/wls_path', 10)
 
+        self.point_pub = self.create_publisher(
+            Marker,
+            '/projectile/world_points',
+            10,
+        )
+
         self._image = self.create_publisher(Image,'/projectile/image',10)
         self._point = self.create_publisher(PointStamped,'/projectile/points',10)
         self.traj_pub = self.create_publisher(Marker,'/ball_trajectory',10)
@@ -55,7 +69,6 @@ class PinDetector(Node):
         self.detector = Detector()
         self.detected_pt = []
         self.last_point = None
-        
         
         self.get_logger().info('pindetector: base-frame version')
 
@@ -66,6 +79,11 @@ class PinDetector(Node):
         self.camera_model.fromCameraInfo(img)
         self.rgb_recieved = True
         # self.get_logger().info("rgb received")
+    
+    def sync_callback(self,rgb_msg,depth_msg):
+        '''Called with a color and a depth image taken at the same time'''
+        self.depth_callback(depth_msg)  # depth first -> main() triggers on self.rgb
+        self.rgb_callback(rgb_msg)
 
     def rgb_callback(self, msg):
         '''The color image'''
@@ -163,14 +181,34 @@ class PinDetector(Node):
         p.point = self.to_base(pos, src_frame_id)
         p.header.stamp = self.get_clock().now().to_msg()
 
+        msg_b = Marker()
+        msg_b.header.stamp = self.get_clock().now().to_msg()
+        msg_b.header.frame_id = 'base'
+        msg_b.ns = 'world_projectile'
+        msg_b.id = 0
+        msg_b.type = Marker.SPHERE
+        msg_b.action = Marker.ADD
+        msg_b.pose.position = p.point
+        msg_b.pose.orientation.w = 1.0
+        msg_b.scale.x = 0.05
+        msg_b.scale.y = 0.05
+        msg_b.scale.z = 0.05
+        msg_b.color.r = 1.0
+        msg_b.color.g = 1.0
+        msg_b.color.b = 1.0
+        msg_b.color.a = 1.0
+
+        self.point_pub.publish(msg_b)
+
         
         self._point.publish(p)
 
         # self.get_logger().info(f'Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}, T={t:.3f}')
         self.detected_pt.append((x, y, z, t))
-
-        self.ekf.update(pos, t)
-        self.wls.update(pos, t)
+        
+        p_update = [p.point.x, p.point.y, p.point.z]
+        self.ekf.update(p_update, t)
+        self.wls.update(p_update, t)
         self.wls.fit_plane()
         if not self.trajectory_published and len(self.wls.buffer) > self.wls.min_frames:
             self.get_logger().info('Publishing trajectories yay!')
@@ -227,10 +265,10 @@ class PinDetector(Node):
         path.header.stamp = ref_stamp
 
         for t_pt, pos in zip(pred.times, pred.positions):
-            # try:
-            #     pt = self.to_base(pos, src_frame_id)
-            # except Exception:
-            #     return
+            try:
+                pt = self.to_base(pos, src_frame_id)
+            except Exception:
+                return
             pt = Point(x=float(pos[0]), y=float(pos[1]), z=float(pos[2]))
             marker.points.append(pt)
 

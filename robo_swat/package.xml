@@ -30,6 +30,7 @@
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>tf2_geometry_msgs</exec_depend>
   <exec_depend>tf_transformations</exec_depend>
+  <exec_depend>message_filters</exec_depend>
 
 
   <export>

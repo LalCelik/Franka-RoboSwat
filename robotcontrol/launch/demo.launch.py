@@ -30,7 +30,7 @@ def generate_launch_description():
                     '-d',
                     PathJoinSubstitution(
                         [
-                            FindPackageShare('franka_fer_moveit_config'),
+                            FindPackageShare('robo_swat'),
                             'config',
                             'moveit.rviz',
                         ]
