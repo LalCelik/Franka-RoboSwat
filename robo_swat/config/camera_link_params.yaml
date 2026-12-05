@@ -1,0 +1,4 @@
+/**:
+  ros__parameters:
+    camera_link_position: [1.132, 0.811, 0.325]
+    camera_link_orientation: [-0.012, 0.004, -0.957, 0.289]

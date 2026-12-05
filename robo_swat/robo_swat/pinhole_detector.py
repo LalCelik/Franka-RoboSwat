@@ -12,7 +12,8 @@ from robo_swat.trajectory_estimators import EKFTrajectoryEstimator, WLSTrajector
 import cv2
 from geometry_msgs.msg import TransformStamped, PoseStamped
 from nav_msgs.msg import Path
-from tf2_ros import TransformBroadcaster
+from tf2_ros import TransformBroadcaster,Buffer,TransformListener
+import tf2_geometry_msgs
 
 import numpy as np
 
@@ -28,6 +29,8 @@ class PinDetector(Node):
         self.depth_image = None
         self.ekf = EKFTrajectoryEstimator()
         self.wls = WLSTrajectoryEstimator()
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer,self)
 
         self.cam_info_sub = self.create_subscription(CameraInfo, "/camera/camera/color/camera_info", self.info_callback, 10)
         
@@ -51,8 +54,10 @@ class PinDetector(Node):
         self.rgb = None
         self.detector = Detector()
         self.detected_pt = []
-        self.ekf = EKFTrajectoryEstimator()
-        self.wls = WLSTrajectoryEstimator()
+        
+        self.get_logger().info('pindetector: base-frame version')
+
+        self.trajectory_published = False
 
     def info_callback(self, img):
         '''Recieve the camera information'''
@@ -66,7 +71,7 @@ class PinDetector(Node):
         self.header = msg.header
 
     def depth_callback(self, msg):
-        '''The ligned depth image'''
+        '''The aligned depth image'''
         # img to numpy array (opencv uses numpy apparently)
         # desired_encoding="passthrough": convert to numpy array while still keeping the pixel encoding
         self.depth_image = self.bridge.imgmsg_to_cv2(msg,'passthrough')
@@ -160,7 +165,10 @@ class PinDetector(Node):
         self.ekf.update(pos, t)
         self.wls.update(pos, t)
         self.wls.fit_plane()
-        self.publish_trajectories()
+        if not self.trajectory_published and len(self.wls.buffer) > self.wls.min_frames:
+            self.get_logger().info('Publishing trajectories yay!')
+            self.publish_trajectories()
+            self.trajectory_published = True
 
     def ball_tf(self,x,y,z):
         t = TransformStamped()
@@ -181,16 +189,24 @@ class PinDetector(Node):
          nanosec -= 1_000_000_000
      return Time(sec=sec, nanosec=nanosec)
 
+    def to_base(self,pos,frame_id):
+        # print("ball to base")
+        ps = PointStamped()
+        ps.header.frame_id = frame_id
+        ps.point.x,ps.point.y,ps.point.z = float(pos[0]),float(pos[1]),float(pos[2])
+        return self.tf_buffer.transform(ps,'base').point
+
     def _publish_prediction(self, pred, marker_pub, path_pub, ns, color_rgba):
         """Publish a TrajectoryPrediction as both a Marker LINE_STRIP and a nav_msgs/Path."""
         if pred is None:
             return
 
-        frame_id = self.header.frame_id if self.header is not None else 'camera_color_optical_frame'
+        src_frame_id = self.header.frame_id if self.header is not None else 'camera_color_optical_frame'
+        out_frame_id = 'base'
         ref_stamp = self._stamp_from_sec(pred.t_ref)
 
         marker = Marker()
-        marker.header.frame_id = frame_id
+        marker.header.frame_id = out_frame_id
         marker.header.stamp = ref_stamp
         marker.ns = ns
         marker.id = 0
@@ -200,15 +216,19 @@ class PinDetector(Node):
         marker.color.r, marker.color.g, marker.color.b, marker.color.a = color_rgba
 
         path = Path()
-        path.header.frame_id = frame_id
+        path.header.frame_id = out_frame_id
         path.header.stamp = ref_stamp
 
         for t_pt, pos in zip(pred.times, pred.positions):
-            pt = Point(x=float(pos[0]), y=float(pos[1]), z=float(pos[2]))
+            try:
+                pt = self.to_base(pos, src_frame_id)
+            except Exception:
+                return
+            # pt = Point(x=float(pos[0]), y=float(pos[1]), z=float(pos[2]))
             marker.points.append(pt)
 
             pose = PoseStamped()
-            pose.header.frame_id = frame_id
+            pose.header.frame_id = out_frame_id
             pose.header.stamp = self._stamp_from_sec(float(t_pt))
             pose.pose.position = pt
             pose.pose.orientation.w = 1.0

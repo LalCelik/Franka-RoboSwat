@@ -13,6 +13,8 @@ setup(
         ('share/' + package_name + '/launch', ['launch/robo_sim.launch.py']),
         ('share/' + package_name + '/launch', ['launch/roboswat.launch.py']),
         ('share/' + package_name + '/launch', ['launch/predictor.launch.py']),
+        ('share/' + package_name + '/launch', ['launch/interceptor.launch.py']),
+        ('share/' + package_name + '/config', ['config/camera_link_params.yaml']),
     ],
     package_data={'': ['py.typed']},
     install_requires=['setuptools'],
@@ -30,6 +32,7 @@ setup(
         'console_scripts': [
         'pindetector = robo_swat.pinhole_detector:main',
         'evaluator = robo_swat.evaluator:main',
+        'interceptor = robo_swat.interceptor:main',
     ],
     },
 )
