@@ -4,16 +4,22 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
 from launch_ros.actions import Node
+from moveit_configs_utils import MoveItConfigsBuilder
+
 
 
 def generate_launch_description():
-    robot_move = IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                PathJoinSubstitution(
-                    [FindPackageShare("robotcontrol"), "launch", "demo.launch.py"]
-                )
-            ),
-        )
+    moveit_config = MoveItConfigsBuilder(
+            'fer', package_name='franka_fer_moveit_config'
+        ).to_moveit_configs()
+    
+    # robot_move = IncludeLaunchDescription(
+    #         PythonLaunchDescriptionSource(
+    #             PathJoinSubstitution(
+    #                 [FindPackageShare("robotcontrol"), "launch", "demo.launch.py"]
+    #             )
+    #         ),
+    #     )
     
     realsense = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -34,13 +40,25 @@ def generate_launch_description():
         }.items(),
     )
 
-    # rviz
-    # rviz = Node(
-    #     package="rviz2",
-    #     executable="rviz2",
-    #     output="log",
-        
-    # )
+    rviz_node = Node(
+                    package='rviz2',
+                    executable='rviz2',
+                    output='log',
+                    arguments=[
+                        '-d',
+                        PathJoinSubstitution(
+                            [
+                                FindPackageShare('robo_swat'),
+                                'config',
+                                'moveit.rviz',
+                            ]
+                        ),
+                    ],
+                    parameters=[
+                        moveit_config.planning_pipelines,
+                        moveit_config.robot_description_kinematics,
+                    ],
+                )
 
     # Ball detection and trajectory prediction.
     pinhole_detector = Node(
@@ -54,8 +72,24 @@ def generate_launch_description():
             package="robo_swat",
             executable="interceptor",
             name="interceptor_node",
-            parameters=[PathJoinSubstitution([
-                FindPackageShare('robo_swat'), 'config', 'camera_link_params.yaml'])
+            parameters=[
+                moveit_config.robot_description_semantic,
+                PathJoinSubstitution([
+                FindPackageShare('robo_swat'), 'config', 'camera_link_params.yaml']),
+                PathJoinSubstitution(
+                                        [
+                                            FindPackageShare('robotcontrol'),
+                                            'config',
+                                            'planning_scene.yaml',
+                                        ]
+                                    ),
+                PathJoinSubstitution(
+                                        [
+                                            FindPackageShare('robotcontrol'),
+                                            'config',
+                                            'configurations.yaml',
+                                        ]
+                                    ),
             ],
             output="screen",
     )
@@ -69,8 +103,8 @@ def generate_launch_description():
 
     return LaunchDescription(
         [
-            robot_move,
             realsense,
+            rviz_node,
             pinhole_detector,
             interceptor,
         ]

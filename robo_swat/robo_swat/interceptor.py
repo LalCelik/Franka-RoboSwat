@@ -12,15 +12,13 @@ class Interceptor(Node):
     def __init__(self):
         super().__init__('interceptor')
 
-        self.traj_sub = self.create_subscription(Path, '/ball_trajectory/wls_path', self.traj_callback, 10)
+        self.callback_group = MutuallyExclusiveCallbackGroup()
+        self.traj_sub = self.create_subscription(Path, '/ball_trajectory/wls_path', self.traj_callback, 10, callback_group=self.callback_group)
 
         self.y_plane = 0
         self.goal = None
 
         self.motion_interface = MotionPlanningInterface(self)
-
-        self.callback_group = MutuallyExclusiveCallbackGroup()
-
         self.tf_static_broadcaster = StaticTransformBroadcaster(self)
 
         # TODO: have a parameter that calls a config file of the camera_link 
@@ -58,7 +56,7 @@ class Interceptor(Node):
 
         pose_msg = msg.poses
 
-        tolerance = 0.5
+        tolerance = 0.1
         for i in range(len(pose_msg)):
             if (math.isclose(pose_msg[i].pose.position.y, self.y_plane, rel_tol=0.0, abs_tol=tolerance)):
                 # move to that pose
@@ -75,38 +73,39 @@ class Interceptor(Node):
 
         if self.goal is not None:
             self.get_logger().info("Found a point close to the y=0 plane in the threshold hold set")
-            self.get_logger().info("Moving robot!")
             await self.move_to_goal()
                 # command to move to the x, y, z
 
         self.get_logger().info("No point close to the y=0 plane in the threshold hold set")
 
     async def move_to_goal(self):
+        self.get_logger().info("Planning path!")
         goal_traj = await self.motion_interface.plan(
                     start=None, goal=self.goal, cartesian=True
                 )
+        self.get_logger().info("Executing trajectory!")
         await self.motion_interface.execute(goal_traj)
         # await self.delay(2.0)
 
 
 def main(args=None):
+    """
+    Run the picker node.
 
+    Args:
+        args (list[str], optional): Command-line arguments passed to rclpy.
+
+    """
     rclpy.init(args=args)
-
     node = Interceptor()
-
     try:
-        while rclpy.ok():
-            rclpy.spin_once(node, timeout_sec=0.1)
-
-
+        rclpy.spin(node)
     except KeyboardInterrupt:
         pass
-
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

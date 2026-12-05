@@ -287,24 +287,27 @@ class MotionPlanner:
             The planned Cartesian path as a response from the Cartesian path service.
 
         """
-        stamp = self.node.get_clock().now().to_msg()
-        start_request = GetPositionIK.Request()
-        start_msg = start_request.ik_request
-        start_msg.group_name = 'fer_arm'
+        # stamp = self.node.get_clock().now().to_msg()
+        # start_request = GetPositionIK.Request()
+        # start_msg = start_request.ik_request
+        # start_msg.group_name = 'fer_arm'
 
-        start_msg.pose_stamped.header.stamp = stamp
-        start_msg.pose_stamped.pose.position = start_pose.position
-        start_msg.pose_stamped.pose.orientation = start_pose.orientation
-        start_msg.robot_state.joint_state = self.robot_state.joint_state
-        start_msg.pose_stamped.header.frame_id = self.robot_state.frame
-        start_msg.ik_link_name = self.node.link_names[-1]
+        # start_msg.pose_stamped.header.stamp = stamp
+        # start_msg.pose_stamped.pose.position = start_pose.position
+        # start_msg.pose_stamped.pose.orientation = start_pose.orientation
+        # start_msg.robot_state.joint_state = self.robot_state.joint_state
+        # start_msg.pose_stamped.header.frame_id = self.robot_state.frame
+        # start_msg.ik_link_name = self.node.link_names[-1]
 
-        future_response = await self.ik_client.call_async(start_request)
+        # self.node.get_logger().info('About to request planning')
+        # future_response = await self.ik_client.call_async(start_request)
 
-        if future_response.error_code.val != 1:
-            raise RuntimeError(f'IK failed: {future_response.error_code.val}')
+        # if future_response.error_code.val != 1:
+        #     raise RuntimeError(f'IK failed: {future_response.error_code.val}')
 
-        start_config = future_response.solution.joint_state
+        # start_config = future_response.solution.joint_state
+        self.node.get_logger().info('Inside Cartesian path!')
+        start_config = self.robot_state.joint_state
 
         request = GetCartesianPath.Request()
         request.header.frame_id = self.robot_state.frame

@@ -105,5 +105,7 @@ class RobotState:
         request.fk_link_names = link_names
         request.robot_state.joint_state.header.stamp = joint_states.header.stamp
         request.robot_state.joint_state.header.frame_id = joint_states.header.frame_id
+        self.node.get_logger().info('Starting FK')
         future = await self.FK_client.call_async(request)
+        self.node.get_logger().info('Finished FK')
         return future.pose_stamped

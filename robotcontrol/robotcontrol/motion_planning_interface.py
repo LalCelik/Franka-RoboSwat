@@ -132,13 +132,13 @@ class MotionPlanningInterface:
             start = (await self.get_fk(config=None))[-1].pose
 
         # Goal is a joint configuration
+        self.node.get_logger().info('About to call cartesian path function')
         if isinstance(goal, JointState):
             # Convert starting pose to joint configuration if needed
             if isinstance(start, Pose):
                 start = await self.get_ik(start, self.arm_group_name)
 
             planned_trajectory = await self.planner.plan_config_to_config_path(goal, start)
-
         # Goal is a Cartesian pose
         elif isinstance(goal, Pose):
             if cartesian:
