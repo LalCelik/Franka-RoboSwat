@@ -33,18 +33,6 @@ source /opt/ros/lyrical/setup.bash
 source install/setup.bash
 rviz2
 
-# Camera Intrinsic Calibration
-https://docs.ros.org/en/lyrical/p/camera_calibration/doc/tutorial_stereo.html
-
-https://github.com/realsenseai/realsense-ros/tree/ros2-master#start-the-camera-node
-
-
-rs-enumerate-devices
-
-realsense-viewer
-
-sudo apt-get update
-sudo apt-get install librealsense2-dkms librealsense2-utils
-realsense-viewer
-
 ros2 launch realsense2_camera rs_launch.py
+
+ros2 run tf2_tools view_frames
