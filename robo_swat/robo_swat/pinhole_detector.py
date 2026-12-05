@@ -203,9 +203,8 @@ class PinDetector(Node):
         
         self._point.publish(p)
 
-        # self.get_logger().info(f'Camera XYZ: X={x:.3f}, Y={y:.3f}, Z={z:.3f}, T={t:.3f}')
         self.detected_pt.append((x, y, z, t))
-        
+
         p_update = [p.point.x, p.point.y, p.point.z]
         self.ekf.update(p_update, t)
         self.wls.update(p_update, t)
