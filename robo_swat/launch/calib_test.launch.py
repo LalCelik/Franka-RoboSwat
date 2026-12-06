@@ -69,13 +69,15 @@ def generate_launch_description():
                     "align_depth.enable": "true",
                     "enable_sync": "true",
                     "pointcloud.enable": "true",
+                    "rgb_camera.color_profile": "640x480x30",
+                    "depth_module.depth_profile": "640x480x30",
                 }.items(),
             ),
-            Node(
-                package="robo_swat",
-                executable="pindetector",
-                name="pin_hole_camera",
-                output="screen",
-            )
+            # Node(
+            #     package="robo_swat",
+            #     executable="pindetector",
+            #     name="pin_hole_camera",
+            #     output="screen",
+            # )
         ]
     )

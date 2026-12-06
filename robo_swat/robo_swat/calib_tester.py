@@ -23,7 +23,7 @@ from robotcontrol.motion_planning_interface import MotionPlanningInterface
 from std_srvs.srv import Empty
 from tf2_ros.static_transform_broadcaster import StaticTransformBroadcaster
 from geometry_msgs.msg import TransformStamped
-from tf2_ros import Buffer,TransformListener
+from tf2_ros import Buffer,TransformListener, TransformException
 import tf2_geometry_msgs 
 import numpy as np
 from visualization_msgs.msg import Marker
@@ -57,17 +57,17 @@ class CalibrationTester(Node):
         self.num_joints = 7  # TODO: Get dynamically
         self.is_scene_loaded = False
 
-        self._projectile_sub = self.create_subscription(
-            PointStamped, '/projectile/points', self.projectile_callback, 10
-        )
+        # self._projectile_sub = self.create_subscription(
+        #     PointStamped, '/projectile/points', self.projectile_callback, 10
+        # )
         self.point_pub = self.create_publisher(
             Marker,
             '/projectile/world_points',
             10,
         )
         
-        self.tag_transform = self.declare_parameter('tag_base.translation', [0.0,0.0,0.0]).value
-        self.tag_rotation = self.declare_parameter('tag_base.rotation', [0.0,0.0,0.0,1.0]).value
+        # self.tag_transform = self.declare_parameter('camera_color_optical_frame_to_tag.translation', [0.0,0.0,0.0]).value
+        # self.tag_rotation = self.declare_parameter('camera_color_optical_frame_to_tag.rotation', [0.0,0.0,0.0,1.0]).value
 
         self.tf_static_broadcaster = StaticTransformBroadcaster(self)
         self.create_base_to_camera()
@@ -83,15 +83,82 @@ class CalibrationTester(Node):
             [0.0, 1.0,  0.0, 0.0675],
             [0.0,  0.0,  0.0,  1.0],
         ])
+        
+        cl_cop = np.array([
+            [0.001,-0.001,1.000,-0.000],
+            [-1.000,0.012,0.001,0.015],
+            [-0.012,-1.000,-0.001,0.000],
+            [0.000,0.000,0.000,1.000]
+        ])
+# - Translation: [-0.238, 0.291, 1.508]
+# - Rotation: in Quaternion (xyzw) [-0.979, -0.002, 0.203, -0.032]
+# - Rotation: in RPY (radian) [3.073, 0.409, -0.010]
+# - Rotation: in RPY (degree) [176.096, 23.443, -0.546]
+# - Matrix:
+#   0.917  0.018 -0.398 -0.238
+#  -0.009 -0.998 -0.064  0.291
+#  -0.398  0.062 -0.915  1.508
+#   0.000  0.000  0.000  1.000
 
-        camera_to_tag = concatenate_matrices(
-            translation_matrix(self.tag_transform),
-            quaternion_matrix(self.tag_rotation),
+        """
+        from_frame_rel = 'camera_color_optical_frame'
+        to_frame_rel = 'tag_0'
+
+        try:
+            cop_to_tag_t = self.tf_buffer.lookup_transform(
+                to_frame_rel,
+                from_frame_rel,
+                rclpy.time.Time())
+        except TransformException as ex:
+            self.get_logger().info(
+                f'Could not transform {to_frame_rel} to {from_frame_rel}: {ex}')
+            return
+
+            
+        t = cop_to_tag_t.transform.translation
+        r = cop_to_tag_t.transform.rotation
+
+        cop_to_tag = concatenate_matrices(
+            translation_matrix([t.x, t.y, t.z]),
+            quaternion_matrix([r.x, r.y, r.z, r.w]),
         )
+        """
 
+        # At time 1796599811.994049316
+        # - Translation: [-0.248, 0.292, 1.510]
+        # - Rotation: in Quaternion (xyzw) [-0.980, -0.001, 0.197, -0.034]
+        # - Rotation: in RPY (radian) [3.070, 0.397, -0.012]
+        # - Rotation: in RPY (degree) [175.904, 22.753, -0.684]
+        # - Matrix:
+        # 0.922  0.016 -0.387 -0.248
+        # -0.011 -0.998 -0.067  0.292
+        # -0.387  0.066 -0.920  1.510
+        # 0.000  0.000  0.000  1.000
+        
+
+        cop_to_tag = np.array([
+            [0.922,0.016,-0.387,-0.248],
+            [-0.011,-0.998,-0.067,0.292],
+            [-0.387,0.066,-0.920,1.510],
+            [0.0,0.0,0.0,1.0],
+        ])
+
+        # Tot
+        # cop_to_tag = concatenate_matrices(                     
+        #     translation_matrix(self.tag_transform),
+        #     quaternion_matrix(self.tag_rotation),
+        # )
+
+        # link -> optical-> tag
+        cl_to_tag = concatenate_matrices(
+                    cl_cop,
+                    cop_to_tag,
+                )
+
+        #base -> tag -> inv link->tag
         base_to_camera = concatenate_matrices(
             base_to_tag,
-            inverse_matrix(camera_to_tag),
+            inverse_matrix(cl_to_tag),
         )
 
         translation = translation_from_matrix(base_to_camera)
@@ -99,6 +166,9 @@ class CalibrationTester(Node):
         
         t = self.create_transform(translation, rotation)
         self.tf_static_broadcaster.sendTransform(t)
+    
+        self.get_logger().info(f'Translation: {translation}', once=True)
+        self.get_logger().info(f'rotation: {rotation}', once=True)
 
     def create_transform(self, translation, rotation):
         t = TransformStamped()
@@ -114,7 +184,7 @@ class CalibrationTester(Node):
         t.transform.rotation.w = rotation[3]
         return t
 
-    def create_marker(self):
+    def create_marker(self, p):
         msg_b = Marker()
         msg_b.header.stamp = self.get_clock().now().to_msg()
         msg_b.header.frame_id = 'base'
@@ -134,35 +204,35 @@ class CalibrationTester(Node):
         return msg_b
 
 
-    async def projectile_callback(self, msg):
-        """
-        Move to detected projectile.
+    # async def projectile_callback(self, msg):
+    #     """
+    #     Move to detected projectile.
 
-        Args:
-            request (Empty.Request): Empty service request.
-            response (Empty.Response): Empty service response.
+    #     Args:
+    #         request (Empty.Request): Empty service request.
+    #         response (Empty.Response): Empty service response.
 
-        Returns:
-            Empty.Response: The empty service response.
+    #     Returns:
+    #         Empty.Response: The empty service response.
 
-        """
-        self.get_logger().info(f'Received projectile message: {msg}', throttle_duration_sec=1.0)
+    #     """
+    #     self.get_logger().info(f'Received projectile message: {msg}', throttle_duration_sec=1.0)
 
-        try:
-            p = self.tf_buffer.transform(msg, 'base')  # world -> ball 
-        except Exception as e:
-            self.get_logger().warning(f'Transform failed: {e}')
-            return
+    #     try:
+    #         p = self.tf_buffer.transform(msg, 'base')  # world -> ball 
+    #     except Exception as e:
+    #         self.get_logger().warning(f'Transform failed: {e}')
+    #         return
 
-        # camera -> ball
-        # proj_pos = (p.point.x,p.point.y,p.point.z)
-        self.get_logger().info(f'Projectile position: {p}')
+    #     # camera -> ball
+    #     # proj_pos = (p.point.x,p.point.y,p.point.z)
+    #     self.get_logger().info(f'Projectile position: {p}')
 
-        msg_b = self.create_marker()
-        self.point_pub.publish(msg_b)
+    #     msg_b = self.create_marker()
+    #     self.point_pub.publish(msg_b)
 
-        # TODO Transform projectile pose to world frame using calibration
-        # TODO Plan robot motion to projectile position
+    #     # TODO Transform projectile pose to world frame using calibration
+    #     # TODO Plan robot motion to projectile position
         
     # async def move_pick_node(self):
     #     """Move the arm through the pick sequence."""

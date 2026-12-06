@@ -94,12 +94,12 @@ def generate_launch_description():
             output="screen",
     )
 
-    # evaluator = Node(
-    #     package="robo_swat",
-    #     executable="evaluator",
-    #     name="prediction_evaluator",
-    #     output="screen",
-    # )
+    evaluator = Node(
+        package="robo_swat",
+        executable="evaluator",
+        name="prediction_evaluator",
+        output="screen",
+    )
 
     return LaunchDescription(
         [

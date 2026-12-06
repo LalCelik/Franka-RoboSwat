@@ -14,6 +14,27 @@ Open another terminal window: pkill -9 rviz
 
 Open another terminal window: ros2 launch robo_swat interceptor.launch.py
 
+--
+
+At time 0.0
+- Translation: [-0.000, 0.015, 0.000]
+- Rotation: in Quaternion (xyzw) [-0.497, 0.503, -0.497, 0.503]
+- Rotation: in RPY (radian) [-1.572, 0.012, -1.570]
+- Rotation: in RPY (degree) [-90.044, 0.681, -89.948]
+- Matrix:
+  0.001 -0.001  1.000 -0.000
+ -1.000  0.012  0.001  0.015
+ -0.012 -1.000 -0.001  0.000
+  0.000  0.000  0.000  1.000
+
+
+0.918  0.020 -0.396 -0.239
+ -0.008 -0.998 -0.070  0.291
+ -0.397  0.067 -0.915  1.510
+  0.000  0.000  0.000  1.000
+
+
+--
 
 April tag transform from base_link origin:
 x: 75mm
@@ -45,3 +66,6 @@ rviz2
 ros2 launch realsense2_camera rs_launch.py
 
 ros2 run tf2_tools view_frames
+
+ros2 run tf2_ros tf2_echo camera_link camera_color_optical_frame
+
