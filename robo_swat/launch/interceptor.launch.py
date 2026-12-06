@@ -78,7 +78,7 @@ def generate_launch_description():
                 FindPackageShare('robo_swat'), 'config', 'camera_link_params.yaml']),
                 PathJoinSubstitution(
                                         [
-                                            FindPackageShare('robotcontrol'),
+                                            FindPackageShare('robo_swat'),
                                             'config',
                                             'planning_scene.yaml',
                                         ]

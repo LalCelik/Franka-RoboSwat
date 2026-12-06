@@ -29,6 +29,16 @@ class Interceptor(Node):
         self.camera_link_orientation = self.get_parameter('camera_link_orientation').value
 
         self.base_to_camera()
+        self.is_scene_loaded = False
+
+        self.startup_timer = self.create_timer(1.0, self.startup, callback_group=self.callback_group)
+
+    async def startup(self):
+        '''Runs once, one second after the node starts'''
+        self.startup_timer.cancel()
+        await self.motion_interface.scene.load_scene()
+        self.is_scene_loaded = True
+        self.get_logger().info('Scene loaded')
 
     def base_to_camera(self):
         """Broadcast a static transform from the base to the camera_link"""
@@ -49,6 +59,12 @@ class Interceptor(Node):
         self.tf_static_broadcaster.sendTransform(t)
 
     async def traj_callback(self, msg):
+        if not self.is_scene_loaded:
+            self.get_logger().warning('Scene not loaded yet :()')
+            return
+            # await self.motion_interface.scene.load_scene()
+            # await self.motion_interface.load_scene()
+            # self.is_scene_loaded = True
 
         self.get_logger().info('Received a path!!!')
         # close_value = []
@@ -85,7 +101,6 @@ class Interceptor(Node):
                 )
         self.get_logger().info("Executing trajectory!")
         await self.motion_interface.execute(goal_traj)
-        # await self.delay(2.0)
 
 
 def main(args=None):

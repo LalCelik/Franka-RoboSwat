@@ -69,10 +69,14 @@ class PinDetector(Node):
         self.detector = Detector()
         self.detected_pt = []
         self.last_point = None
+
+        #  TODO: Make param
+        self._session_timeout = 2.0
         
         self.get_logger().info('pindetector: base-frame version')
 
         self.trajectory_published = False
+        self._last_detection_time = None
 
     def info_callback(self, img):
         '''Recieve the camera information'''
@@ -80,10 +84,15 @@ class PinDetector(Node):
         self.rgb_recieved = True
         # self.get_logger().info("rgb received")
     
-    def sync_callback(self,rgb_msg,depth_msg):
+    def sync_callback(self, rgb_msg, depth_msg):
         '''Called with a color and a depth image taken at the same time'''
         self.depth_callback(depth_msg)  # depth first -> main() triggers on self.rgb
         self.rgb_callback(rgb_msg)
+
+        # If been more than session timeout, a new throw has begun
+        current_time = rgb_msg.header.stamp.sec + rgb_msg.header.stamp.nanosec * 1e-9
+
+        self.convert_image(current_time)
 
     def rgb_callback(self, msg):
         '''The color image'''
@@ -132,14 +141,8 @@ class PinDetector(Node):
 
         return X, Y, Z
 
-    def convert_image(self):
+    def convert_image(self, current_time):
         result_img, center = self.detector.process(self.rgb, self.depth_image)
-
-        #turn cv image into a msg
-        #img has the detection result on it (the mask)
-        # image_message = self.bridge.cv2_to_imgmsg(result_img,'bgr8')
-        # image_message.header = self.header
-        # self._image.publish(image_message)
 
         #to view
         combined = np.hstack((self.rgb, result_img))
@@ -162,8 +165,13 @@ class PinDetector(Node):
         
         x, y, z = point
 
+        #the time the last frame was detected
+        if (self._last_detection_time is not None
+                        and current_time - self._last_detection_time > self._session_timeout):
+            self.trajectory_published = False
+            self.wls.reset()
+        self._last_detection_time = current_time
 
-        
         self.ball_tf(x,y,z)
 
         # self._point.publish(Point(x=float(x), y=float(y), z=float(z)))
@@ -213,6 +221,8 @@ class PinDetector(Node):
             self.get_logger().info('Publishing trajectories yay!')
             self.publish_trajectories()
             self.trajectory_published = True
+        
+        # self.publish_trajectories()
 
     def ball_tf(self,x,y,z):
         t = TransformStamped()
@@ -310,26 +320,23 @@ class PinDetector(Node):
             # )
             
 def main(args=None):
+    """
+    Run the picker node.
 
+    Args:
+        args (list[str], optional): Command-line arguments passed to rclpy.
+
+    """
     rclpy.init(args=args)
-
     node = PinDetector()
-
     try:
-        while rclpy.ok():
-            rclpy.spin_once(node, timeout_sec=0.1)
-
-            if node.rgb is not None:
-                node.convert_image()
-                node.rgb = None
-
+        rclpy.spin(node)
     except KeyboardInterrupt:
         pass
-
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

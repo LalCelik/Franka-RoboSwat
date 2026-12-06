@@ -144,6 +144,8 @@ class PredictionEvaluator(Node):
         if not np.all(np.isfinite(truth)):
             return
 
+        
+
         # If been more than session timeout, a new throw has begun
         if (self._last_truth_sec is not None
                 and t_truth - self._last_truth_sec > self._session_timeout):
@@ -273,7 +275,6 @@ class PredictionEvaluator(Node):
         self._errors = self._empty_errors()
         # Cached paths are not cleared: each spans only ~0.2 s, shorter than the
         # session timeout, so old paths can no longer cover a new throw's times.
-
 
 def main(args=None):
     """Run the prediction evaluator node."""
