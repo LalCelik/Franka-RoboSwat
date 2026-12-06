@@ -14,23 +14,19 @@ class Interceptor(Node):
 
         self.callback_group = MutuallyExclusiveCallbackGroup()
         self.traj_sub = self.create_subscription(Path, '/ball_trajectory/wls_path', self.traj_callback, 10, callback_group=self.callback_group)
-
         self.y_plane = 0
         self.goal = None
-
         self.motion_interface = MotionPlanningInterface(self)
         self.tf_static_broadcaster = StaticTransformBroadcaster(self)
 
-        # TODO: have a parameter that calls a config file of the camera_link 
+        # TODO: have a parameter that calls a config file of the camera_link
         self.declare_parameter('camera_link_position', [1.132, 0.811, 0.325]) # add defaults
         self.camera_link_position = self.get_parameter('camera_link_position').value
 
         self.declare_parameter('camera_link_orientation', [0.330, 0.618, -0.629, -0.338]) # add defaults
         self.camera_link_orientation = self.get_parameter('camera_link_orientation').value
-
         self.base_to_camera()
         self.is_scene_loaded = False
-
         self.startup_timer = self.create_timer(1.0, self.startup, callback_group=self.callback_group)
 
     async def startup(self):
@@ -43,11 +39,9 @@ class Interceptor(Node):
     def base_to_camera(self):
         """Broadcast a static transform from the base to the camera_link"""
         t = TransformStamped()
-
         t.header.stamp = self.get_clock().now().to_msg()
         t.header.frame_id = 'base'
         t.child_frame_id = 'camera_link'
-
         t.transform.translation.x = float(self.camera_link_position[0])
         t.transform.translation.y = float(self.camera_link_position[1])
         t.transform.translation.z = float(self.camera_link_position[2])
@@ -55,23 +49,17 @@ class Interceptor(Node):
         t.transform.rotation.y = float(self.camera_link_orientation[1])
         t.transform.rotation.z = float(self.camera_link_orientation[2])
         t.transform.rotation.w = float(self.camera_link_orientation[3])
-
         self.tf_static_broadcaster.sendTransform(t)
 
     async def traj_callback(self, msg):
         if not self.is_scene_loaded:
             self.get_logger().warning('Scene not loaded yet :()')
             return
-            # await self.motion_interface.scene.load_scene()
-            # await self.motion_interface.load_scene()
-            # self.is_scene_loaded = True
 
         self.get_logger().info('Received a path!!!')
         # close_value = []
         self.goal = None
-
         pose_msg = msg.poses
-
         tolerance = 0.1
         for i in range(len(pose_msg)):
             if (math.isclose(pose_msg[i].pose.position.y, self.y_plane, rel_tol=0.0, abs_tol=tolerance)):

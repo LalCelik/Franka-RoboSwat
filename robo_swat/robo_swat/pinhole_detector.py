@@ -189,6 +189,23 @@ class PinDetector(Node):
         p.point = self.to_base(pos, src_frame_id)
         p.header.stamp = self.get_clock().now().to_msg()
 
+        msg_b = self.create_marker(p)
+        self.point_pub.publish(msg_b)
+
+        self._point.publish(p)
+        self.detected_pt.append((x, y, z, t))
+        p_update = [p.point.x, p.point.y, p.point.z]
+        self.ekf.update(p_update, t)
+        self.wls.update(p_update, t)
+        self.wls.fit_plane()
+        if not self.trajectory_published and len(self.wls.buffer) > self.wls.min_frames:
+            self.get_logger().info('Publishing trajectories yay!')
+            self.publish_trajectories()
+            self.trajectory_published = True
+        
+        # self.publish_trajectories()
+    
+    def create_marker(self, p):
         msg_b = Marker()
         msg_b.header.stamp = self.get_clock().now().to_msg()
         msg_b.header.frame_id = 'base'
@@ -205,24 +222,8 @@ class PinDetector(Node):
         msg_b.color.g = 1.0
         msg_b.color.b = 1.0
         msg_b.color.a = 1.0
+        return msg_b
 
-        self.point_pub.publish(msg_b)
-
-        
-        self._point.publish(p)
-
-        self.detected_pt.append((x, y, z, t))
-
-        p_update = [p.point.x, p.point.y, p.point.z]
-        self.ekf.update(p_update, t)
-        self.wls.update(p_update, t)
-        self.wls.fit_plane()
-        if not self.trajectory_published and len(self.wls.buffer) > self.wls.min_frames:
-            self.get_logger().info('Publishing trajectories yay!')
-            self.publish_trajectories()
-            self.trajectory_published = True
-        
-        # self.publish_trajectories()
 
     def ball_tf(self,x,y,z):
         t = TransformStamped()

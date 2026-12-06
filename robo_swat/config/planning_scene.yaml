@@ -1,7 +1,26 @@
+# /**:
+#   ros__parameters:
+#     scene:
+#       objects: ["table", "wall_l, wall_f"]
+#       table:
+#         size: [1.2, 1.4, 0.05]
+#         position: [0.5, 0.0, -0.025]
+#       wall_l:
+#         size: [1.2, 1.4, 0.05]
+#         position: [-0.56, 0.0, -0.025]
+#       wall_f:
+#         size: [1.2, 1.4, 0.05]
+#         position: [0.0, -0.43, 0.0]
 /**:
   ros__parameters:
     scene:
-      objects: ["table"]
+      objects: ["table", "wall_l", "wall_b"]
       table:
-        size: [1.2, 1.4, 0.05]
-        position: [0.5, 0.0, -0.025]
+        size: [0.91, 0.605, 0.05]
+        position: [0.25, 0.0, -0.025]
+      wall_l:
+        size: [1.3, 0.5, 1.4]
+        position: [0.5, -0.6, 0.7]
+      wall_b:
+        size: [0.2, 0.805, 1.4]
+        position: [-0.5, -0.1, 0.7]
