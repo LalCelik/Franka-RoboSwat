@@ -190,8 +190,8 @@ class MotionPlanner:
 
         goal_msg.request.num_planning_attempts = 10
         goal_msg.request.allowed_planning_time = 5.0
-        goal_msg.request.max_velocity_scaling_factor = 0.05
-        goal_msg.request.max_acceleration_scaling_factor = 0.1
+        goal_msg.request.max_velocity_scaling_factor = 1.0
+        goal_msg.request.max_acceleration_scaling_factor = 0.25
         self.node.moveGroup_action_client.wait_for_server()
 
         self.node.get_logger().info(f'Request: {goal_msg.request}')
@@ -317,7 +317,9 @@ class MotionPlanner:
         request.waypoints = [goal_pose]
         request.max_step = self.cart_max_step_size
         request.max_cartesian_speed = self.max_cartesian_speed
-        request.max_velocity_scaling_factor = 0.05
+        request.max_velocity_scaling_factor = 1.0
+        request.max_acceleration_scaling_factor = 1.0
+
 
         request.avoid_collisions = True
 
