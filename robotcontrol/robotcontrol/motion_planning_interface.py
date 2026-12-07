@@ -62,6 +62,7 @@ class MotionPlanningInterface:
         self.node.declare_parameter('hand_joints.names', [''])
         self.node.declare_parameter('link_names', [''])
         self.node.declare_parameter('hand_link_names', [''])
+        
 
     async def load_scene(self):
         """Load the planning scene."""

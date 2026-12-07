@@ -22,3 +22,5 @@
       names: ["fer_finger_joint1", "fer_finger_joint2"]
     link_names: ["fer_link0", "fer_link1", "fer_link2", "fer_link3", "fer_link4", "fer_link5", "fer_link6", "fer_link7", "fer_link8"]
     hand_link_names: ["fer_hand", "fer_leftfinger", "fer_rightfinger"]
+    vel_scaling: 0.25
+    acc_scaling: 0.25

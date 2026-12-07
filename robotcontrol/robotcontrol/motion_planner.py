@@ -51,6 +51,8 @@ class MotionPlanner:
         self.node = node
         self.robot_state = robot_state
         self.node.declare_parameter('robot_description_semantic', '')
+        self.node.declare_parameter('vel_scaling', 0.25)
+        self.node.declare_parameter('acc_scaling', 0.25)
         self.srdf_params = self.node.get_parameter('robot_description_semantic').value
 
         self.ready = self.node.get_parameter('ready.positions').value
@@ -59,6 +61,8 @@ class MotionPlanner:
         self.close = self.node.get_parameter('close.positions').value
         self.arm_joints = self.node.get_parameter('arm_joints.names').value
         self.hand_joints = self.node.get_parameter('hand_joints.names').value
+        self.vel_scaling = self.node.get_parameter('vel_scaling').value
+        self.acc_scaling = self.node.get_parameter('acc_scaling').value
         self.extended_group = self.node.get_parameter('extended.group_name').value
         self.open_group = self.node.get_parameter('open.group_name').value
 
@@ -190,8 +194,8 @@ class MotionPlanner:
 
         goal_msg.request.num_planning_attempts = 10
         goal_msg.request.allowed_planning_time = 5.0
-        goal_msg.request.max_velocity_scaling_factor = 1.0
-        goal_msg.request.max_acceleration_scaling_factor = 0.25
+        goal_msg.request.max_velocity_scaling_factor = self.vel_scaling
+        goal_msg.request.max_acceleration_scaling_factor = self.acc_scaling
         self.node.moveGroup_action_client.wait_for_server()
 
         self.node.get_logger().info(f'Request: {goal_msg.request}')
@@ -317,8 +321,8 @@ class MotionPlanner:
         request.waypoints = [goal_pose]
         request.max_step = self.cart_max_step_size
         request.max_cartesian_speed = self.max_cartesian_speed
-        request.max_velocity_scaling_factor = 1.0
-        request.max_acceleration_scaling_factor = 1.0
+        request.max_velocity_scaling_factor = self.vel_scaling
+        request.max_acceleration_scaling_factor = self.acc_scaling
 
 
         request.avoid_collisions = True
