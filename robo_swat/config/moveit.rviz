@@ -368,7 +368,7 @@ Visualization Manager:
         Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /projectile/world_points
+        Value: /projectile/detected_points_marker
       Value: true
   Enabled: true
   Global Options:
