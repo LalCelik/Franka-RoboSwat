@@ -230,11 +230,11 @@ class WLSTrajectoryEstimator:
 
     def __init__(
         self,
-        window_size=8,
-        min_frames=4,
-        recency_tau_s=0.10,
-        reset_timeout=0.25,
-        ridge=1e-8,
+        window_size=8, # buffer size
+        min_frames=4, # at least this amount before predicting
+        recency_tau_s=0.10, # how quickly older points lose weight
+        reset_timeout=0.25, # Reset if detections are separated by too much time
+        ridge=1e-8, # regularization to stabilize fitting
     ):
         self.window_size = int(window_size)
         self.min_frames = int(min_frames)
@@ -272,7 +272,7 @@ class WLSTrajectoryEstimator:
         self.coeffs = None
 
     def update(self, pos, t):
-        """Only store newly detected 3D positions."""
+        """store newly detected 3D positions."""
 
         pos = np.asarray(pos, dtype=float)
         t = float(t)
@@ -333,7 +333,6 @@ class WLSTrajectoryEstimator:
             return None
 
         times = np.array([item[0] for item in self.buffer], dtype=float)
-
         points = np.array([item[1] for item in self.buffer], dtype=float)
 
         pts_2d = self.points_2d

@@ -33,16 +33,33 @@ class PinDetector(Node):
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer,self)
 
-        self.cam_info_sub = self.create_subscription(CameraInfo, "/camera/camera/color/camera_info", self.info_callback, 10)
+        # self.cam_info_sub = self.create_subscription(CameraInfo, "/camera/camera/color/camera_info", self.info_callback, 10)
         
         # self.create_subscription(Image,'/camera/camera/color/image_raw',self.rgb_callback,10)
         # self.depth_sub = self.create_subscription(Image, "/camera/camera/aligned_depth_to_color/image_raw", self.depth_callback,10,)
 
-        rgb_sub = message_filters.Subscriber(self,Image,'/camera/camera/color/image_raw')
-        depth_sub = message_filters.Subscriber(self,Image,'/camera/camera/aligned_depth_to_color/image_raw')
+        # rgb_sub = message_filters.Subscriber(self,Image,'/camera/camera/color/image_raw')
+        # depth_sub = message_filters.Subscriber(self,Image,'/camera/camera/aligned_depth_to_color/image_raw')
         #The largest timestep allowed between frames is less than frame period, so frames should be matched...
-        self.sync = message_filters.ApproximateTimeSynchronizer([rgb_sub,depth_sub],10,0.02)
-        self.sync.registerCallback(self.sync_callback)
+        # self.sync = message_filters.ApproximateTimeSynchronizer([rgb_sub,depth_sub],10,0.02)
+        # self.sync.registerCallback(self.sync_callback)
+
+        self.cams = ('cam1','cam2')
+        self.models = {c:PinholeCameraModel() for c in self.cams}
+        self.detectors = {c:Detector() for c in self.cams}
+        self.ekf_last_t = 0.0
+
+        self.create_subscription(CameraInfo,'/cam1/cam1/color/camera_info',lambda m:self.models['cam1'].fromCameraInfo(m),10)
+        rgb_sub1 = message_filters.Subscriber(self,Image,'/cam1/cam1/color/image_raw')
+        depth_sub1 = message_filters.Subscriber(self,Image,'/cam1/cam1/aligned_depth_to_color/image_raw')
+        self.sync1 = message_filters.ApproximateTimeSynchronizer([rgb_sub1,depth_sub1],10,0.02)
+        self.sync1.registerCallback(lambda r,d:self.sync_callback(r,d,'cam1'))
+
+        self.create_subscription(CameraInfo,'/cam2/cam2/color/camera_info',lambda m:self.models['cam2'].fromCameraInfo(m),10)
+        rgb_sub2 = message_filters.Subscriber(self,Image,'/cam2/cam2/color/image_raw')
+        depth_sub2 = message_filters.Subscriber(self,Image,'/cam2/cam2/aligned_depth_to_color/image_raw')
+        self.sync2 = message_filters.ApproximateTimeSynchronizer([rgb_sub2,depth_sub2],10,0.02)
+        self.sync2.registerCallback(lambda r,d:self.sync_callback(r,d,'cam2'))
 
         self.header = None
         self.tf_broadcaster = TransformBroadcaster(self)
@@ -84,8 +101,12 @@ class PinDetector(Node):
         self.rgb_recieved = True
         # self.get_logger().info("rgb received")
     
-    def sync_callback(self, rgb_msg, depth_msg):
+    def sync_callback(self, rgb_msg, depth_msg, cam):
         '''Called with a color and a depth image taken at the same time'''
+        self.cam = cam
+        self.camera_model = self.models[cam]
+        self.detector = self.detectors[cam]
+        self.rgb_recieved = self.camera_model.K is not None
         self.depth_callback(depth_msg)  # depth first -> main() triggers on self.rgb
         self.rgb_callback(rgb_msg)
 
@@ -201,7 +222,9 @@ class PinDetector(Node):
         self._point.publish(p)
         self.detected_pt.append((x, y, z, t))
         p_update = [p.point.x, p.point.y, p.point.z]
-        self.ekf.update(p_update, t)
+        if t > self.ekf_last_t:
+            self.ekf.update(p_update, t)
+            self.ekf_last_t = t
         self.wls.update(p_update, t)
         self.wls.fit_plane()
         if not self.trajectory_published and len(self.wls.buffer) > self.wls.min_frames:
@@ -234,7 +257,7 @@ class PinDetector(Node):
     def ball_tf(self,x,y,z):
         t = TransformStamped()
         t.header = self.header
-        t.child_frame_id = 'ball'
+        t.child_frame_id = f'ball_{self.cam}'
         t.transform.translation.x = float(x)
         t.transform.translation.y = float(y)
         t.transform.translation.z = float(z)

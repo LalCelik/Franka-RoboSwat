@@ -20,11 +20,12 @@ class Interceptor(Node):
         self.tf_static_broadcaster = StaticTransformBroadcaster(self)
 
         # TODO: have a parameter that calls a config file of the camera_link
-        self.declare_parameter('camera_link_position', [1.132, 0.811, 0.325]) # add defaults
-        self.camera_link_position = self.get_parameter('camera_link_position').value
 
-        self.declare_parameter('camera_link_orientation', [0.330, 0.618, -0.629, -0.338]) # add defaults
-        self.camera_link_orientation = self.get_parameter('camera_link_orientation').value
+        self.declare_parameter('cam1_link_position', [0.0, 0.0, 0.0])
+        self.declare_parameter('cam1_link_orientation', [0.0, 0.0, 0.0, 1.0])
+
+        self.declare_parameter('cam2_link_position', [0.0, 0.0, 0.0])
+        self.declare_parameter('cam2_link_orientation', [0.0, 0.0, 0.0, 1.0])
         self.base_to_camera()
         self.is_scene_loaded = False
         self.startup_timer = self.create_timer(1.0, self.startup, callback_group=self.callback_group)
@@ -37,19 +38,24 @@ class Interceptor(Node):
         self.get_logger().info('Scene loaded')
 
     def base_to_camera(self):
-        """Broadcast a static transform from the base to the camera_link"""
-        t = TransformStamped()
-        t.header.stamp = self.get_clock().now().to_msg()
-        t.header.frame_id = 'base'
-        t.child_frame_id = 'camera_link'
-        t.transform.translation.x = float(self.camera_link_position[0])
-        t.transform.translation.y = float(self.camera_link_position[1])
-        t.transform.translation.z = float(self.camera_link_position[2])
-        t.transform.rotation.x = float(self.camera_link_orientation[0])
-        t.transform.rotation.y = float(self.camera_link_orientation[1])
-        t.transform.rotation.z = float(self.camera_link_orientation[2])
-        t.transform.rotation.w = float(self.camera_link_orientation[3])
-        self.tf_static_broadcaster.sendTransform(t)
+        #for both cameras
+        transforms = []
+        for cam in ('cam1','cam2'):
+            position = self.get_parameter(f'{cam}_link_position').value
+            orientation = self.get_parameter(f'{cam}_link_orientation').value
+            t = TransformStamped()
+            t.header.stamp = self.get_clock().now().to_msg()
+            t.header.frame_id = 'base'
+            t.child_frame_id = f'{cam}_link'
+            t.transform.translation.x = float(position[0])
+            t.transform.translation.y = float(position[1])
+            t.transform.translation.z = float(position[2])
+            t.transform.rotation.x = float(orientation[0])
+            t.transform.rotation.y = float(orientation[1])
+            t.transform.rotation.z = float(orientation[2])
+            t.transform.rotation.w = float(orientation[3])
+            transforms.append(t)
+        self.tf_static_broadcaster.sendTransform(transforms)
 
     async def traj_callback(self, msg):
         if not self.is_scene_loaded:
