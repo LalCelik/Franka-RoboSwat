@@ -135,19 +135,13 @@ class PinDetector(Node):
         # pixel to 3d
         ray = self.camera_model.projectPixelTo3dRay((u, v))
 
-        # X = ray[0] * depth
-        # Y = ray[1] * depth
-        # Z = depth
+        #the ray gives the direction of the ball (which line ball is on from cam)
+        #depth is the distance the ball is from the camera (no direction)
 
         # depth += 0.02 - 0.078  # depth is to the ball surface; add the radius to reach the center
         X = ray[0]/ray[2] * depth
         Y = ray[1]/ray[2] * depth
         Z = depth
-
-        # X = ray[0] * depth
-        # Y = ray[1] * depth
-        # Z = depth
-
         return X, Y, Z
 
     def convert_image(self, current_time):

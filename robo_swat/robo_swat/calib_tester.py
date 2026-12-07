@@ -72,6 +72,7 @@ class CalibrationTester(Node):
         # self.tag_transform = self.declare_parameter('camera_color_optical_frame_to_tag.translation', [0.0,0.0,0.0]).value
         # self.tag_rotation = self.declare_parameter('camera_color_optical_frame_to_tag.rotation', [0.0,0.0,0.0,1.0]).value
 
+        self.cam = self.declare_parameter('cam','cam1').value
         self.declare_parameter('output_yaml',os.path.join(get_package_share_directory('robo_swat'),'config','camera_link_params.yaml'))
 
         self.tf_static_broadcaster = StaticTransformBroadcaster(self)
@@ -83,12 +84,17 @@ class CalibrationTester(Node):
         # TODO: Solve for world to camera transform based on loaded calibration and known transform to tag from world 
     
     def save_yaml(self,translation,rotation):
-        """Write the camera pose where the interceptor loads it from."""
-        data = {'/**':{'ros__parameters':{
-            'camera_link_position':[float(v) for v in translation],
-            'camera_link_orientation':[float(v) for v in rotation],
-        }}}
-        with open(self.get_parameter('output_yaml').value,'w') as f:
+        """Write the camera pose where the interceptor loads it"""
+        path = self.get_parameter('output_yaml').value
+        try:
+            with open(path) as f:
+                data = yaml.safe_load(f) or {}
+        except FileNotFoundError:
+            data = {}
+        params = data.setdefault('/**',{}).setdefault('ros__parameters',{})
+        params[f'{self.cam}_link_position'] = [float(v) for v in translation]
+        params[f'{self.cam}_link_orientation'] = [float(v) for v in rotation]
+        with open(path,'w') as f:
             yaml.safe_dump(data,f,default_flow_style=None,sort_keys=False)
 
     def create_base_to_camera(self):
@@ -100,7 +106,8 @@ class CalibrationTester(Node):
         ])
 
         try:
-            tf = self.tf_buffer.lookup_transform('camera_link','tag_0',rclpy.time.Time()).transform
+            tf = self.tf_buffer.lookup_transform(f'{self.cam}_link',f'tag_0_{self.cam}',rclpy.time.Time()).transform
+
         except TransformException as ex:
             self.get_logger().info(f'Waiting for tag_0: {ex}',throttle_duration_sec=2.0)
             return
@@ -132,7 +139,7 @@ class CalibrationTester(Node):
         t = TransformStamped()
         t.header.stamp = self.get_clock().now().to_msg()
         t.header.frame_id = 'base'
-        t.child_frame_id = 'camera_link'
+        t.child_frame_id = f'{self.cam}_link'
         t.transform.translation.x = translation[0]
         t.transform.translation.y = translation[1]
         t.transform.translation.z = translation[2]
