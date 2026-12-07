@@ -16,6 +16,7 @@ from tf2_ros import TransformBroadcaster,Buffer,TransformListener
 import tf2_geometry_msgs
 import message_filters
 from builtin_interfaces.msg import Duration
+from collections import deque
 
 import numpy as np
 
@@ -68,6 +69,7 @@ class PinDetector(Node):
         self.detected_marker_pub = self.create_publisher(Marker, '/projectile/detected_points_marker', 10)
 
         self.detected_points = []
+        self.detected_points = deque(maxlen=20) 
         self.max_detected_points = 500
         self.counter = 0
         self.rgb = None
@@ -199,6 +201,7 @@ class PinDetector(Node):
         self.point_pub.publish(msg_b)
 
         self.publish_detected_point_markers(p)
+        
         self.detected_pt.append((x, y, z, t))
         p_update = [p.point.x, p.point.y, p.point.z]
         self.ekf.update(p_update, t)
@@ -325,54 +328,52 @@ class PinDetector(Node):
             #     f'| WLS +200ms=({wls_end[0]:.3f},{wls_end[1]:.3f},{wls_end[2]:.3f})'
             # )
 
-    def publish_detected_point_markers(self, p: PointStamped):
-        # Store detected points
+    def publish_detected_point_markers(self, p):
+
+        # Store latest detected point
         self.detected_points.append(p.point)
 
-        if len(self.detected_points) > self.max_detected_points:
-            self.detected_points.pop(0)
+        # Individual points
+        points_marker = Marker()
+        points_marker.header.frame_id = 'base'
+        points_marker.header.stamp = self.get_clock().now().to_msg()
+        points_marker.ns = 'detected_points'
+        points_marker.id = 0
+        points_marker.type = Marker.SPHERE_LIST
+        points_marker.action = Marker.ADD
 
-        # Live detected point: sphere
-        sphere = Marker()
-        sphere.header = p.header
-        sphere.ns = "detected_point"
-        sphere.id = 0
-        sphere.type = Marker.SPHERE
-        sphere.action = Marker.ADD
+        points_marker.scale.x = 0.03
+        points_marker.scale.y = 0.03
+        points_marker.scale.z = 0.03
 
-        sphere.pose.position = p.point
-        sphere.pose.orientation.w = 1.0
+        points_marker.color.r = 1.0
+        points_marker.color.g = 0.0
+        points_marker.color.b = 0.0
+        points_marker.color.a = 1.0
 
-        sphere.scale.x = 0.04
-        sphere.scale.y = 0.04
-        sphere.scale.z = 0.04
+        points_marker.points = list(self.detected_points)
 
-        sphere.color.r = 1.0
-        sphere.color.g = 1.0
-        sphere.color.b = 0.0
-        sphere.color.a = 1.0
+        # Line connecting points
+        line_marker = Marker()
+        line_marker.header.frame_id = 'base'
+        line_marker.header.stamp = self.get_clock().now().to_msg()
+        line_marker.ns = 'detected_line'
+        line_marker.id = 1
+        line_marker.type = Marker.LINE_STRIP
+        line_marker.action = Marker.ADD
 
-        # Trail: line strip through detected points
-        trail = Marker()
-        trail.header = p.header
-        trail.ns = "detected_trajectory"
-        trail.id = 1
-        trail.type = Marker.LINE_STRIP
-        trail.action = Marker.ADD
+        line_marker.scale.x = 0.01
 
-        trail.pose.orientation.w = 1.0
-        trail.scale.x = 0.01
+        line_marker.color.r = 0.0
+        line_marker.color.g = 1.0
+        line_marker.color.b = 0.0
+        line_marker.color.a = 1.0
 
-        trail.color.r = 1.0
-        trail.color.g = 0.5
-        trail.color.b = 0.0
-        trail.color.a = 1.0
+        line_marker.points = list(self.detected_points)
 
-        trail.points = list(self.detected_points)
-
-        self.detected_marker_pub.publish(sphere)
-        self.detected_marker_pub.publish(trail)
-
+        # Publish both
+        self.detected_marker_pub.publish(points_marker)
+        self.detected_marker_pub.publish(line_marker)
 
 def main(args=None):
     """
