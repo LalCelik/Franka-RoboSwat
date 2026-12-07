@@ -139,10 +139,14 @@ class PinDetector(Node):
         # Y = ray[1] * depth
         # Z = depth
 
-        depth += 0.02  # depth is to the ball surface; add the radius to reach the center
-        X = ray[0]/ray[2]*depth
-        Y = ray[1]/ray[2]*depth
+        # depth += 0.02 - 0.078  # depth is to the ball surface; add the radius to reach the center
+        X = ray[0]/ray[2] * depth
+        Y = ray[1]/ray[2] * depth
         Z = depth
+
+        # X = ray[0] * depth
+        # Y = ray[1] * depth
+        # Z = depth
 
         return X, Y, Z
 
