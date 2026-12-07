@@ -96,7 +96,6 @@ class Interceptor(Node):
         self.get_logger().info("Executing trajectory!")
         await self.motion_interface.execute(goal_traj)
 
-
 def main(args=None):
     """
     Run the picker node.

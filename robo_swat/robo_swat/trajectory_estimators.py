@@ -137,7 +137,8 @@ class EKFTrajectoryEstimator:
 
         if self.last_t is not None:
             dt = t - self.last_t
-            if dt <= 0.0 or dt > self.reset_timeout:
+            # if dt <= 0.0 or dt > self.reset_timeout:
+            if dt > self.reset_timeout:
                 self.reset()
         else:
             dt = 0.0
@@ -283,6 +284,7 @@ class WLSTrajectoryEstimator:
             if dt <= 0.0 or dt > self.reset_timeout:
                 self.reset()
 
+
         self.buffer.append((t, pos.copy()))
         self.last_t = t
 
@@ -350,7 +352,8 @@ class WLSTrajectoryEstimator:
         sigma_z = 0.005 + 0.015 * (depths**2)
         w_depth = 1.0 / (sigma_z**2)
 
-        w = w_time * w_depth
+        # w = w_time * w_depth
+        w = w_time
         w = w / np.max(w)
 
         # 4. Construct quadratic design matrix
