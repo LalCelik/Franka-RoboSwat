@@ -15,6 +15,8 @@ from nav_msgs.msg import Path
 from tf2_ros import TransformBroadcaster,Buffer,TransformListener
 import tf2_geometry_msgs
 import message_filters
+from builtin_interfaces.msg import Duration
+from collections import deque
 
 import numpy as np
 
@@ -34,13 +36,13 @@ class PinDetector(Node):
         self.tf_listener = TransformListener(self.tf_buffer,self)
 
         self.cam_info_sub = self.create_subscription(CameraInfo, "/camera/camera/color/camera_info", self.info_callback, 10)
-        
+
         # self.create_subscription(Image,'/camera/camera/color/image_raw',self.rgb_callback,10)
         # self.depth_sub = self.create_subscription(Image, "/camera/camera/aligned_depth_to_color/image_raw", self.depth_callback,10,)
 
         rgb_sub = message_filters.Subscriber(self,Image,'/camera/camera/color/image_raw')
         depth_sub = message_filters.Subscriber(self,Image,'/camera/camera/aligned_depth_to_color/image_raw')
-        #The largest timestep allowed between frames is less than frame period, so frames should be matched...
+        # The largest timestep allowed between frames is less than frame period, so frames should be matched...
         self.sync = message_filters.ApproximateTimeSynchronizer([rgb_sub,depth_sub],10,0.02)
         self.sync.registerCallback(self.sync_callback)
 
@@ -64,6 +66,11 @@ class PinDetector(Node):
         self._image = self.create_publisher(Image,'/projectile/image',10)
         self._point = self.create_publisher(PointStamped,'/projectile/points',10)
         self.traj_pub = self.create_publisher(Marker,'/ball_trajectory',10)
+        self.detected_marker_pub = self.create_publisher(Marker, '/projectile/detected_points_marker', 10)
+
+        self.detected_points = []
+        self.detected_points = deque(maxlen=20) 
+        self.max_detected_points = 500
         self.counter = 0
         self.rgb = None
         self.detector = Detector()
@@ -72,7 +79,7 @@ class PinDetector(Node):
 
         #  TODO: Make param
         self._session_timeout = 2.0
-        
+
         self.get_logger().info('pindetector: base-frame version')
 
         self.trajectory_published = False
@@ -83,7 +90,7 @@ class PinDetector(Node):
         self.camera_model.fromCameraInfo(img)
         self.rgb_recieved = True
         # self.get_logger().info("rgb received")
-    
+
     def sync_callback(self, rgb_msg, depth_msg):
         '''Called with a color and a depth image taken at the same time'''
         self.depth_callback(depth_msg)  # depth first -> main() triggers on self.rgb
@@ -110,7 +117,7 @@ class PinDetector(Node):
 
         if self.depth_image is None or not self.rgb_recieved:
             return None
-        
+
         # check img size
         height, width = self.depth_image.shape[:2]
         if not (0 <= u < width and 0 <= v < height):
@@ -119,7 +126,7 @@ class PinDetector(Node):
         # depth at pixel (u, v)
         depth = self.depth_image[v, u]
 
-        #TODO to meters. not sure what type of data realsense sends so convert both. can check later
+        # TODO to meters. not sure what type of data realsense sends so convert both. can check later
         if self.depth_image.dtype == np.uint16:
             depth = float(depth) * 0.001
         elif self.depth_image.dtype == np.float32:
@@ -144,7 +151,7 @@ class PinDetector(Node):
     def convert_image(self, current_time):
         result_img, center = self.detector.process(self.rgb, self.depth_image)
 
-        #to view
+        # to view
         combined = np.hstack((self.rgb, result_img))
         cv2.imshow('mask',combined)
         cv2.waitKey(1)
@@ -162,10 +169,10 @@ class PinDetector(Node):
 
         if point is None:
             return 
-        
+
         x, y, z = point
 
-        #the time the last frame was detected
+        # the time the last frame was detected
         if (self._last_detection_time is not None
                         and current_time - self._last_detection_time > self._session_timeout):
             self.trajectory_published = False
@@ -187,12 +194,14 @@ class PinDetector(Node):
         pos = (x, y, z)
         src_frame_id = self.header.frame_id if self.header is not None else 'camera_color_optical_frame'
         p.point = self.to_base(pos, src_frame_id)
+        p.header.frame_id = 'base'
         p.header.stamp = self.get_clock().now().to_msg()
 
         msg_b = self.create_marker(p)
         self.point_pub.publish(msg_b)
 
-        self._point.publish(p)
+        self.publish_detected_point_markers(p)
+        
         self.detected_pt.append((x, y, z, t))
         p_update = [p.point.x, p.point.y, p.point.z]
         self.ekf.update(p_update, t)
@@ -202,9 +211,9 @@ class PinDetector(Node):
             self.get_logger().info('Publishing trajectories yay!')
             self.publish_trajectories()
             self.trajectory_published = True
-        
+
         # self.publish_trajectories()
-    
+
     def create_marker(self, p):
         msg_b = Marker()
         msg_b.header.stamp = self.get_clock().now().to_msg()
@@ -224,7 +233,6 @@ class PinDetector(Node):
         msg_b.color.a = 1.0
         return msg_b
 
-
     def ball_tf(self,x,y,z):
         t = TransformStamped()
         t.header = self.header
@@ -236,13 +244,13 @@ class PinDetector(Node):
         self.tf_broadcaster.sendTransform(t)
 
     def _stamp_from_sec(self, t_sec):
-     """Convert float seconds to a ROS2 Time message."""
-     sec = int(t_sec)
-     nanosec = int(round((t_sec - sec) * 1e9))
-     if nanosec >= 1_000_000_000:
-         sec += 1
-         nanosec -= 1_000_000_000
-     return Time(sec=sec, nanosec=nanosec)
+        """Convert float seconds to a ROS2 Time message."""
+        sec = int(t_sec)
+        nanosec = int(round((t_sec - sec) * 1e9))
+        if nanosec >= 1_000_000_000:
+            sec += 1
+            nanosec -= 1_000_000_000
+        return Time(sec=sec, nanosec=nanosec)
 
     def to_base(self,pos,frame_id):
         # print("ball to base")
@@ -319,7 +327,54 @@ class PinDetector(Node):
             #     f'EKF +200ms=({ekf_end[0]:.3f},{ekf_end[1]:.3f},{ekf_end[2]:.3f}) '
             #     f'| WLS +200ms=({wls_end[0]:.3f},{wls_end[1]:.3f},{wls_end[2]:.3f})'
             # )
-            
+
+    def publish_detected_point_markers(self, p):
+
+        # Store latest detected point
+        self.detected_points.append(p.point)
+
+        # Individual points
+        points_marker = Marker()
+        points_marker.header.frame_id = 'base'
+        points_marker.header.stamp = self.get_clock().now().to_msg()
+        points_marker.ns = 'detected_points'
+        points_marker.id = 0
+        points_marker.type = Marker.SPHERE_LIST
+        points_marker.action = Marker.ADD
+
+        points_marker.scale.x = 0.03
+        points_marker.scale.y = 0.03
+        points_marker.scale.z = 0.03
+
+        points_marker.color.r = 1.0
+        points_marker.color.g = 0.0
+        points_marker.color.b = 0.0
+        points_marker.color.a = 1.0
+
+        points_marker.points = list(self.detected_points)
+
+        # Line connecting points
+        line_marker = Marker()
+        line_marker.header.frame_id = 'base'
+        line_marker.header.stamp = self.get_clock().now().to_msg()
+        line_marker.ns = 'detected_line'
+        line_marker.id = 1
+        line_marker.type = Marker.LINE_STRIP
+        line_marker.action = Marker.ADD
+
+        line_marker.scale.x = 0.01
+
+        line_marker.color.r = 0.0
+        line_marker.color.g = 1.0
+        line_marker.color.b = 0.0
+        line_marker.color.a = 1.0
+
+        line_marker.points = list(self.detected_points)
+
+        # Publish both
+        self.detected_marker_pub.publish(points_marker)
+        self.detected_marker_pub.publish(line_marker)
+
 def main(args=None):
     """
     Run the picker node.

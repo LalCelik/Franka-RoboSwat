@@ -19,21 +19,21 @@ Slow:
 
 class Detector:
     def find_Pen(self, images):
-        #BGR to HSV
+        # BGR to HSV
         hsv = cv2.cvtColor(images, cv2.COLOR_BGR2HSV)
 
-        #define the orange color range in HSV
-        lower_orange = np.array([5,150,150])
-        upper_orange = np.array([20,255,255])
+        # define the orange color range in HSV
+        lower_blue = np.array([95, 130, 70])
+        upper_blue = np.array([125, 255, 255])
 
-        #mask to only get orange colors
-        mask = cv2.inRange(hsv, lower_orange, upper_orange)
+        # mask to only get orange colors
+        mask = cv2.inRange(hsv, lower_blue, upper_blue)
 
-        #bitwise mask and orig image
+        # bitwise mask and orig image
         res = cv2.bitwise_and(images,images, mask = mask)
         return res, mask
 
-    #join the points that have the same color or intensity
+    # join the points that have the same color or intensity
     def contour(self, mask):
         contours, hierarchy = cv2.findContours(mask, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
         approx = None
@@ -42,14 +42,14 @@ class Detector:
         circle_contour = []
 
         for c in contours:
-                    area = cv2.contourArea(c)
-                    perimeter = cv2.arcLength(c, True)
+            area = cv2.contourArea(c)
+            perimeter = cv2.arcLength(c, True)
 
-                    if perimeter == 0 or area < 100:
-                        continue
-                    circularity = (4 * np.pi * area) / (perimeter ** 2)
-                    if circularity > 0.85:
-                        circle_contour.append(c)
+            if perimeter == 0 or area < 100:
+                continue
+            circularity = (4 * np.pi * area) / (perimeter ** 2)
+            if circularity > 0.85:
+                circle_contour.append(c)
 
         # contours = circle_contour
 
@@ -67,14 +67,14 @@ class Detector:
                 center = (center_x, center_y)
         return contours, ellipse_contour, approx, center
 
-    #1.5 meters
+    # 1.5 meters
     def process(self, frame, depth=None, far_mm=2000, near_mm=300):
         if(depth is None):
             print("oh noh:(((")
         if depth is not None:
             depth3 = np.dstack((depth,depth,depth))
             frame = np.where((depth3 < near_mm) | (depth3 > far_mm),153,frame).astype(np.uint8)
-            
+
         blurred = cv2.blur(frame, (5, 5))
         result_img, mask = self.find_Pen(blurred)
         contours, ellipse_contour, approx, center_pt = self.contour(mask)
