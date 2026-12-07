@@ -73,6 +73,12 @@ def generate_launch_description():
                     "depth_module.depth_profile": "640x480x30",
                 }.items(),
             ),
+            Node(
+                package='apriltag_ros',
+                executable='apriltag_node',
+                remappings=[('image_rect','/camera/camera/color/image_raw'),('camera_info','/camera/camera/color/camera_info')],
+                parameters=[PathJoinSubstitution([FindPackageShare('robo_swat'),'config','tags.yaml'])],
+            ),
             # Node(
             #     package="robo_swat",
             #     executable="pindetector",
