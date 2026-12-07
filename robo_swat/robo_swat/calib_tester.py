@@ -1,6 +1,10 @@
 """
 Calibration tester node
 
+Note: You need to run calibration after every time you build. It installs to the share directory, which is overwritten
+      on each colcon build. TODO: Fix this? One option could be to remove the one in src/ and just use the 
+      installed version? Hmm...
+
 SUBSCRIBERS:
   + /projectile/points (PointStamped): The 3D coordinates of the detected projectile.
 
