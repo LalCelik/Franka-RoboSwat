@@ -94,8 +94,10 @@ class MotionPlanner:
 
         # Avg traj time = 3 sec -> control freq = 1000 Hz -> 1 tick / ms
         # -> 2m bound box / 3000 total ticks = 0.66e-3 m/tick
-        self.cart_max_step_size = 0.66e-3
-        self.max_cartesian_speed = 1e-2
+        # self.cart_max_step_size = 0.66e-3
+        # TODO: Make this param
+        self.cart_max_step_size = 0.01
+        self.max_cartesian_speed = 1.0
 
     def get_start_config(self, start_config):
         """
