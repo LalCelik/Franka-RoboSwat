@@ -30,7 +30,7 @@ class PinDetector(Node):
 
         self.bridge = CvBridge()
         self.depth_image = None
-        self.ekf = EKFTrajectoryEstimator()
+        # self.ekf = EKFTrajectoryEstimator()
         self.wls = WLSTrajectoryEstimator()
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer,self)
@@ -61,6 +61,10 @@ class PinDetector(Node):
             Marker,
             '/projectile/world_points',
             10,
+        )
+
+        self.wls_points_pub = self.create_publisher(
+            Marker, '/ball_trajectory/wls_points', 10
         )
 
         self._image = self.create_publisher(Image,'/projectile/image',10)
@@ -204,7 +208,7 @@ class PinDetector(Node):
         
         self.detected_pt.append((x, y, z, t))
         p_update = [p.point.x, p.point.y, p.point.z]
-        self.ekf.update(p_update, t)
+        # self.ekf.update(p_update, t)
         self.wls.update(p_update, t)
         self.wls.fit_plane()
         if not self.trajectory_published and len(self.wls.buffer) > self.wls.min_frames:
@@ -282,13 +286,33 @@ class PinDetector(Node):
         path.header.frame_id = out_frame_id
         path.header.stamp = ref_stamp
 
+        points_marker = Marker()
+        points_marker.header.frame_id = 'base'
+        points_marker.header.stamp = ref_stamp
+        points_marker.ns = ns + '_points'
+        points_marker.id = 1
+        points_marker.type = Marker.SPHERE_LIST
+        points_marker.action = Marker.ADD
+
+        # Sphere size
+        points_marker.scale.x = 0.025
+        points_marker.scale.y = 0.025
+        points_marker.scale.z = 0.025
+
+        points_marker.color.r = color_rgba[0]
+        points_marker.color.g = color_rgba[1]
+        points_marker.color.b = color_rgba[2]
+        points_marker.color.a = 1.0
+
         for t_pt, pos in zip(pred.times, pred.positions):
-            try:
-                pt = self.to_base(pos, src_frame_id)
-            except Exception:
-                return
-            pt = Point(x=float(pos[0]), y=float(pos[1]), z=float(pos[2]))
+            pt = Point(
+                x=float(pos[0]),
+                y=float(pos[1]),
+                z=float(pos[2])
+            )
+
             marker.points.append(pt)
+            points_marker.points.append(pt)
 
             pose = PoseStamped()
             pose.header.frame_id = out_frame_id
@@ -299,30 +323,31 @@ class PinDetector(Node):
 
         marker_pub.publish(marker)
         path_pub.publish(path)
+        self.wls_points_pub.publish(points_marker)
 
     def publish_trajectories(self):
         """Roll out and publish both EKF and WLS trajectory predictions."""
-        ekf_pred = self.ekf.predict(horizon_s=0.20, dt_step=0.004)
-        wls_pred = self.wls.predict(horizon_s=0.20, dt_step=0.004)
+        # ekf_pred = self.ekf.predict(horizon_s=0.20, dt_step=0.004)
+        wls_pred = self.wls.predict(horizon_s=0.20, dt_step=0.001)
 
-        self._publish_prediction(
-            ekf_pred,
-            self.ekf_marker_pub,
-            self.ekf_path_pub,
-            ns='ball_trajectory_ekf',
-            color_rgba=(0.0, 0.8, 1.0, 1.0),  # Cyan for EKF
-        )
+        # self._publish_prediction(
+        #     ekf_pred,
+        #     self.ekf_marker_pub,
+        #     self.ekf_path_pub,
+        #     ns='ball_trajectory_ekf',
+        #     color_rgba=(0.0, 0.8, 1.0, 1.0),  # Cyan for EKF
+        # )
         self._publish_prediction(
             wls_pred,
             self.wls_marker_pub,
             self.wls_path_pub,
             ns='ball_trajectory_wls',
-            color_rgba=(0.0, 1.0, 0.0, 1.0),  # Green for WLS
+            color_rgba=(1.0, 1.0, 1.0, 1.0),  # Green for WLS
         )
 
-        if ekf_pred is not None and wls_pred is not None:
-            ekf_end = ekf_pred.positions[-1]
-            wls_end = wls_pred.positions[-1]
+        # if ekf_pred is not None and wls_pred is not None:
+        #     ekf_end = ekf_pred.positions[-1]
+        #     wls_end = wls_pred.positions[-1]
             # self.get_logger().info(
             #     f'EKF +200ms=({ekf_end[0]:.3f},{ekf_end[1]:.3f},{ekf_end[2]:.3f}) '
             #     f'| WLS +200ms=({wls_end[0]:.3f},{wls_end[1]:.3f},{wls_end[2]:.3f})'

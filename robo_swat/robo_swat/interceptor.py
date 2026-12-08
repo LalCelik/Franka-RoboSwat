@@ -68,6 +68,7 @@ class Interceptor(Node):
                 self.get_logger().info('Foound a point close to y=0 plane on the path')
                 self.goal = Pose()
                 self.goal.position = pose_msg[i].pose.position
+                self.goal.position.z = max(pose_msg[i].pose.position.z, 0.2)
                 # keep the same quartenion as the ready position: 0.924, -0.383, -0.000, -0.000
                 self.goal.orientation.x = 0.924
                 self.goal.orientation.y = -0.383
@@ -78,6 +79,7 @@ class Interceptor(Node):
         if self.goal is not None:
             self.get_logger().info("Found a point close to the y=0 plane in the threshold hold set")
             await self.move_to_goal()
+            return
                 # command to move to the x, y, z
 
         self.get_logger().info("No point close to the y=0 plane in the threshold hold set")
@@ -89,7 +91,6 @@ class Interceptor(Node):
                 )
         self.get_logger().info("Executing trajectory!")
         await self.motion_interface.execute(goal_traj)
-
 
 def main(args=None):
     """

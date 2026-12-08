@@ -326,7 +326,7 @@ class WLSTrajectoryEstimator:
 
         return True
 
-    def predict(self, horizon_s=0.20, dt_step=0.004):
+    def predict(self, horizon_s=0.20, dt_step=0.0001):
         """Fit a weighted quadratic in 2D and predict future positions."""
 
         if self.points_2d is None or self.last_t is None:
