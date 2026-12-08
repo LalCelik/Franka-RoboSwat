@@ -178,9 +178,23 @@ class Swatter(Node):
         self.get_logger().info("Planning path!")
         self.time_debug_arr.append(("before moveit planning",time.perf_counter()))
         goal_traj = await self.motion_interface.plan(
-                    start=None, goal=self.goal, cartesian=False
+                    start=None, goal=self.goal, cartesian=True
                 )
         self.time_debug_arr.append(("after moveit planning",time.perf_counter()))
+        
+        jt = goal_traj.joint_trajectory
+
+        if jt.points:
+            last_point = jt.points[-1]
+            planned_duration = (
+                last_point.time_from_start.sec
+                + last_point.time_from_start.nanosec * 1e-9
+            )
+
+            self.get_logger().info(
+                f"Planned trajectory duratin: {planned_duration:.5f} sec"
+            )
+
         self.get_logger().info("Executing trajectory!")
         self.time_debug_arr.append(("before execution",time.perf_counter()))
         await self.motion_interface.execute(goal_traj)
@@ -456,7 +470,7 @@ class Swatter(Node):
     def publish_trajectories(self):
         """Roll out and publish both EKF and WLS trajectory predictions."""
         # ekf_pred = self.ekf.predict(horizon_s=0.20, dt_step=0.004)
-        wls_pred = self.wls.predict(horizon_s=0.80, dt_step=0.05)
+        wls_pred = self.wls.predict(horizon_s=0.80, dt_step=0.005)
         self.time_debug_arr.append(("after prediction",time.perf_counter()))
 
         # self._publish_prediction(
