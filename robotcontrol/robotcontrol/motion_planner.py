@@ -96,7 +96,7 @@ class MotionPlanner:
         # -> 2m bound box / 3000 total ticks = 0.66e-3 m/tick
         # self.cart_max_step_size = 0.66e-3
         # TODO: Make this param
-        self.cart_max_step_size = 0.01
+        self.cart_max_step_size = 1.0
         self.max_cartesian_speed = 1.0
 
     def get_start_config(self, start_config):
@@ -331,8 +331,21 @@ class MotionPlanner:
 
         self.node.get_logger().info(f'Cartesian Request: {request}')
 
-        future_response = await self.cart_client.call_async(request)
-        return future_response.solution
+        response = await self.cart_client.call_async(request)
+
+        self.node.get_logger().info(
+            f'Cartesian Joint Trajectory:\n{response.solution.joint_trajectory}'
+        )
+
+        self.node.get_logger().info(
+            f'Cartesian Error Code: {response.error_code.val}'
+        )
+
+        self.node.get_logger().info(
+            f'Cartesian Fraction: {response.fraction:.3f}'
+        )
+
+        return response.solution
 
     async def plan_path_config(self, start_pose, named_config):
         """
