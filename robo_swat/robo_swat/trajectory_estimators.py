@@ -231,7 +231,7 @@ class WLSTrajectoryEstimator:
     def __init__(
         self,
         window_size=8,
-        min_frames=4,
+        min_frames=3,
         recency_tau_s=0.10,
         reset_timeout=0.25,
         ridge=1e-8,

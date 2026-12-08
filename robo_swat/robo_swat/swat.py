@@ -148,6 +148,8 @@ class Swatter(Node):
         self.goal = None
         pose_msg = msg.poses
         tolerance = 0.1
+        self.time_debug_arr.append(("before interceptor",time.perf_counter()))
+        
         for i in range(len(pose_msg)):
             if (math.isclose(pose_msg[i].pose.position.y, self.y_plane, rel_tol=0.0, abs_tol=tolerance)):
                 # move to that pose
@@ -165,6 +167,7 @@ class Swatter(Node):
 
         if self.goal is not None:
             self.get_logger().info("Found a point close to the y=0 plane in the threshold hold set")
+            self.time_debug_arr.append(("after intercept",time.perf_counter()))
             await self.move_to_goal()
             return
                 # command to move to the x, y, z
@@ -173,12 +176,26 @@ class Swatter(Node):
 
     async def move_to_goal(self):
         self.get_logger().info("Planning path!")
+        self.time_debug_arr.append(("before moveit planning",time.perf_counter()))
         goal_traj = await self.motion_interface.plan(
-                    start=None, goal=self.goal, cartesian=True
+                    start=None, goal=self.goal, cartesian=False
                 )
-        self.time_debug_arr.append(("prediction published",time.perf_counter()))
+        self.time_debug_arr.append(("after moveit planning",time.perf_counter()))
         self.get_logger().info("Executing trajectory!")
+        self.time_debug_arr.append(("before execution",time.perf_counter()))
         await self.motion_interface.execute(goal_traj)
+        self.time_debug_arr.append(("after execution",time.perf_counter()))
+
+
+        for i, (action, timestamp) in enumerate(self.time_debug_arr):
+            if i == 0:
+                delta = 0.0
+            else:
+                delta = timestamp - self.time_debug_arr[i - 1][1]
+
+            self.get_logger().info(
+                f"{action}: timestamp={timestamp:.4f}s, delta={delta:.4f}s"
+            )
 
     def info_callback(self, img):
         '''Recieve the camera information'''
@@ -256,13 +273,13 @@ class Swatter(Node):
         result_img, center = self.detector.process(self.rgb, self.depth_image)
 
         # to view
-        combined = np.hstack((self.rgb, result_img))
-        cv2.imshow('mask',combined)
-        cv2.waitKey(1)
+        # combined = np.hstack((self.rgb, result_img))
+        # cv2.imshow('mask',combined)
+        # cv2.waitKey(1)
 
-        image_message = self.bridge.cv2_to_imgmsg(combined,'bgr8')
-        image_message.header = self.header
-        self._image.publish(image_message)
+        # image_message = self.bridge.cv2_to_imgmsg(combined,'bgr8')
+        # image_message.header = self.header
+        # self._image.publish(image_message)
 
         if center is None:
             return
@@ -308,7 +325,7 @@ class Swatter(Node):
 
         self.publish_detected_point_markers(p)
 
-        self.time_debug_arr.append(("detected points published",time.perf_counter()))
+        # self.time_debug_arr.append(("detected points published",time.perf_counter()))
         
         self.detected_pt.append((x, y, z, t))
         p_update = [p.point.x, p.point.y, p.point.z]
@@ -439,8 +456,8 @@ class Swatter(Node):
     def publish_trajectories(self):
         """Roll out and publish both EKF and WLS trajectory predictions."""
         # ekf_pred = self.ekf.predict(horizon_s=0.20, dt_step=0.004)
-        wls_pred = self.wls.predict(horizon_s=0.20, dt_step=0.001)
-        self.time_debug_arr.append(("prediction received in swat",time.perf_counter()))
+        wls_pred = self.wls.predict(horizon_s=0.80, dt_step=0.05)
+        self.time_debug_arr.append(("after prediction",time.perf_counter()))
 
         # self._publish_prediction(
         #     ekf_pred,
@@ -456,7 +473,6 @@ class Swatter(Node):
             ns='ball_trajectory_wls',
             color_rgba=(1.0, 1.0, 1.0, 1.0),  # Green for WLS
         )
-        self.time_debug_arr.append(("prediction published",time.perf_counter()))
 
         if path is None:
             return
