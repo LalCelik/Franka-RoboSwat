@@ -291,38 +291,51 @@ class WLSTrajectoryEstimator:
         self.coeffs = None
 
     def fit_plane(self):
-        """Fit a best-fit plane using PCA/SVD and project points into 2D."""
+        """Fit a vertical plane constrained to be perpendicular to XY ground."""
 
         if len(self.buffer) < self.min_frames:
             return False
-
-        times = np.array([item[0] for item in self.buffer], dtype=float)
 
         points = np.array([item[1] for item in self.buffer], dtype=float)
 
         # 1. Calculate centroid
         self.plane_origin = np.mean(points, axis=0)
 
-        # 2. Center the points
+        # 2. Center points
         centered = points - self.plane_origin
 
-        # 3. SVD for PCA
-        _, singular_values, Vt = np.linalg.svd(centered, full_matrices=False)
+        # 3. Project trajectory onto XY to find its main direction
+        xy_points = centered[:, :2]
 
-        # Need two independent directions to define a plane
-        if len(singular_values) < 3 or singular_values[1] < 1e-8:
+        _, singular_values, Vt = np.linalg.svd(
+            xy_points,
+            full_matrices=False
+        )
+
+        if singular_values[0] < 1e-8:
             self.plane_origin = None
             return False
 
-        # 4. Extract plane coordinate axes
-        self.plane_u = Vt[0]
-        self.plane_v = Vt[1]
-        self.plane_normal = Vt[2]
+        # 4. Main trajectory direction in XY
+        direction_xy = Vt[0]
 
-        # 5. Project 3D points onto the plane coordinates
-        self.points_2d = np.column_stack(
-            (centered @ self.plane_u, centered @ self.plane_v)
-        )
+        self.plane_u = np.array([
+            direction_xy[0],
+            direction_xy[1],
+            0.0
+        ])
+
+        # 5. Vertical direction
+        self.plane_v = np.array([0.0, 0.0, 1.0])
+
+        # 6. Plane normal (horizontal)
+        self.plane_normal = np.cross(self.plane_u, self.plane_v)
+
+        # 7. Project 3D points onto the plane coordinates
+        self.points_2d = np.column_stack((
+            centered @ self.plane_u,
+            centered @ self.plane_v
+        ))
 
         return True
 
