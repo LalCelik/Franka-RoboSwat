@@ -1,5 +1,6 @@
 import cv2
 import numpy as np
+from ultralytics import YOLO
 
 ''' 
 Ideas:
@@ -17,7 +18,41 @@ Slow:
 - staight YOLO
 '''
 
+
 class Detector:
+
+    def __init__(self,yolo_weights='yolov8n.pt',ball_class=32,conf=0.25,crop_half=40):
+        self.yolo = YOLO(yolo_weights)
+        self.ball_class = ball_class #class that identifies as ball
+        self.conf = conf #confidence score from YOLO (how accurate)
+        self.crop_half = crop_half
+        self.yolo(np.zeros((128,128,3),np.uint8),imgsz=128,verbose=False)  # warm up so the first real call isn't slow
+
+        #to view yolo img
+        self.crop_view = None
+
+        self.locked = False
+        self.last_center = None
+        self.miss = 0
+        self.gate_px = 250
+        self.max_miss = 5
+
+    # send only a small image around the OpenCV candidate to YOLO
+    def confirm(self,frame,center):
+        h,w = frame.shape[:2]
+        x,y = center
+        r = self.crop_half
+        crop = frame[max(y-r,0):min(y+r,h),max(x-r,0):min(x+r,w)]
+
+        if crop.size == 0:
+            return False
+
+        # A list of Results objects (one per image) 
+        # .boxes -> one entry for obj found
+        res = self.yolo(crop,imgsz=200,classes=[self.ball_class], conf=self.conf,verbose=False)[0]
+        self.crop_view = res.plot()
+        return len(res.boxes) > 0
+
     def find_Pen(self, images):
         # BGR to HSV
         hsv = cv2.cvtColor(images, cv2.COLOR_BGR2HSV)
@@ -71,6 +106,8 @@ class Detector:
     def process(self, frame, depth=None, far_mm=1500, near_mm=300):
         if(depth is None):
             print("oh noh:(((")
+
+        orig = frame 
         if depth is not None:
             depth3 = np.dstack((depth,depth,depth))
             frame = np.where((depth3 < near_mm) | (depth3 > far_mm),153,frame).astype(np.uint8)
@@ -78,6 +115,32 @@ class Detector:
         blurred = cv2.blur(frame, (5, 5))
         result_img, mask = self.find_Pen(blurred)
         contours, ellipse_contour, approx, center_pt = self.contour(mask)
+
+        #for yolo
+        # if center_pt is not None and not self.confirm(orig,center_pt):
+        #     center_pt = None
+
+        if center_pt is not None:
+            if self.locked:
+                d = np.hypot(center_pt[0]-self.last_center[0],center_pt[1]-self.last_center[1])
+                if d > self.gate_px:
+                    self.locked = False
+                elif d < 5 and not self.confirm(orig,center_pt):
+                    center_pt = None
+                    self.locked = False
+            if center_pt is not None and not self.locked:
+                if self.confirm(orig,center_pt):
+                    self.locked = True
+                else:
+                    center_pt = None
+
+        if center_pt is not None:
+            self.last_center = center_pt
+            self.miss = 0
+        else:
+            self.miss += 1
+            if self.miss > self.max_miss:
+                self.locked = False
 
         if center_pt is not None:
             cv2.circle(result_img, center_pt, 40, (0,255,0), 3)

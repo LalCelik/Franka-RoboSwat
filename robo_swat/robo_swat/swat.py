@@ -78,12 +78,17 @@ class Swatter(Node):
         self.traj_pub = self.create_publisher(Marker,'/ball_trajectory',10)
         self.detected_marker_pub = self.create_publisher(Marker, '/projectile/detected_points_marker', 10)
 
+        #COMMENT OUT LATER FOR YOLO
+        self._yolo_img = self.create_publisher(Image,'/projectile/yolo',10)
+
         self.detected_points = []
         self.detected_points = deque(maxlen=20) 
         self.max_detected_points = 500
         self.counter = 0
         self.rgb = None
-        self.detector = Detector()
+        self.declare_parameter('yolo_weights','yolov8n.pt')
+        self.declare_parameter('yolo_conf',0.25)
+        self.detector = Detector(self.get_parameter('yolo_weights').value,conf=self.get_parameter('yolo_conf').value)
         self.detected_pt = []
         self.last_point = None
 
@@ -272,16 +277,24 @@ class Swatter(Node):
     def convert_image(self, current_time):
         result_img, center = self.detector.process(self.rgb, self.depth_image)
 
+        if self.detector.crop_view is not None:
+            self._yolo_img.publish(self.bridge.cv2_to_imgmsg(cv2.resize(self.detector.crop_view,None,fx=4,fy=4),'bgr8'))
+
+        # if self.detector.crop_view is not None:
+        #     cv2.imshow('yolo',cv2.resize(self.detector.crop_view,None,fx=4,fy=4))
+        #     cv2.waitKey(1)
+        
         # to view
-        # combined = np.hstack((self.rgb, result_img))
+        combined = np.hstack((self.rgb, result_img))
         # cv2.imshow('mask',combined)
         # cv2.waitKey(1)
 
-        # image_message = self.bridge.cv2_to_imgmsg(combined,'bgr8')
-        # image_message.header = self.header
-        # self._image.publish(image_message)
+        image_message = self.bridge.cv2_to_imgmsg(combined,'bgr8')
+        image_message.header = self.header
+        self._image.publish(image_message)
 
         if center is None:
+            self.get_logger().info('drop: opencv/yolo')
             return
 
         # convert here
@@ -289,7 +302,8 @@ class Swatter(Node):
         point = self.pixel_to_3d(u,v)
 
         if point is None:
-            return 
+            self.get_logger().info('drop: depth')
+            return
 
         x, y, z = point
 
@@ -316,8 +330,14 @@ class Swatter(Node):
         src_frame_id = self.header.frame_id if self.header is not None else 'camera_color_optical_frame'
         try:
             p.point = self.to_base(pos, src_frame_id)
-        except Exception:
+        except Exception as e:
+            self.get_logger().info(f'drop: to_base {e}')
             return
+        # try:
+        #     p.point = self.to_base(pos, src_frame_id)
+        # except Exception:
+        #     return
+        
         p.header.stamp = self.get_clock().now().to_msg()
 
         msg_b = self.create_marker(p)

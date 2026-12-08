@@ -27,8 +27,8 @@ def generate_launch_description():
             "align_depth.enable": "true",
             "enable_sync": "true",
             "pointcloud.enable": "false",
-            "rgb_camera.color_profile": "848x480x30",
-            "depth_module.depth_profile": "848x480x30",
+            "rgb_camera.color_profile": "848x480x60",
+            "depth_module.depth_profile": "848x480x60",
         }.items(),
     )
 
@@ -76,6 +76,7 @@ def generate_launch_description():
                                     ),
             ],
             output="screen",
+            additional_env={'QT_QPA_PLATFORM':'xcb'},
     )
 
     return LaunchDescription(
