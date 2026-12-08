@@ -69,13 +69,21 @@ def generate_launch_description():
                     "align_depth.enable": "true",
                     "enable_sync": "true",
                     "pointcloud.enable": "true",
+                    "rgb_camera.color_profile": "848x480x60",
+                    "depth_module.depth_profile": "848x480x60",
                 }.items(),
             ),
             Node(
-                package="robo_swat",
-                executable="pindetector",
-                name="pin_hole_camera",
-                output="screen",
-            )
+                package='apriltag_ros',
+                executable='apriltag_node',
+                remappings=[('image_rect','/camera/camera/color/image_raw'),('camera_info','/camera/camera/color/camera_info')],
+                parameters=[PathJoinSubstitution([FindPackageShare('robo_swat'),'config','tags.yaml'])],
+            ),
+            # Node(
+            #     package="robo_swat",
+            #     executable="pindetector",
+            #     name="pin_hole_camera",
+            #     output="screen",
+            # )
         ]
     )

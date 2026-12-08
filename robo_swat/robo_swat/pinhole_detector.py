@@ -146,9 +146,18 @@ class PinDetector(Node):
         # pixel to 3d
         ray = self.camera_model.projectPixelTo3dRay((u, v))
 
-        X = ray[0] * depth
-        Y = ray[1] * depth
+        # X = ray[0] * depth
+        # Y = ray[1] * depth
+        # Z = depth
+
+        # depth += 0.02 - 0.078  # depth is to the ball surface; add the radius to reach the center
+        X = ray[0]/ray[2] * depth
+        Y = ray[1]/ray[2] * depth
         Z = depth
+
+        # X = ray[0] * depth
+        # Y = ray[1] * depth
+        # Z = depth
 
         return X, Y, Z
 
@@ -197,8 +206,10 @@ class PinDetector(Node):
 
         pos = (x, y, z)
         src_frame_id = self.header.frame_id if self.header is not None else 'camera_color_optical_frame'
-        p.point = self.to_base(pos, src_frame_id)
-        p.header.frame_id = 'base'
+        try:
+            p.point = self.to_base(pos, src_frame_id)
+        except Exception:
+            return
         p.header.stamp = self.get_clock().now().to_msg()
 
         msg_b = self.create_marker(p)
