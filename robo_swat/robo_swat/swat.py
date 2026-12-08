@@ -79,9 +79,7 @@ class Swatter(Node):
         self.detected_marker_pub = self.create_publisher(Marker, '/projectile/detected_points_marker', 10)
 
         self.detected_points = []
-        self.detected_points = deque(maxlen=20) 
-        self.max_detected_points = 500
-        self.counter = 0
+        self.detected_points = deque(maxlen=40) 
         self.rgb = None
         self.detector = Detector()
         self.detected_pt = []
@@ -286,7 +284,7 @@ class Swatter(Node):
     def convert_image(self, current_time):
         result_img, center = self.detector.process(self.rgb, self.depth_image)
 
-        # to view
+        ##### Debug code for detections, maybe it slows down stuff?
         # combined = np.hstack((self.rgb, result_img))
         # cv2.imshow('mask',combined)
         # cv2.waitKey(1)
@@ -294,6 +292,7 @@ class Swatter(Node):
         # image_message = self.bridge.cv2_to_imgmsg(combined,'bgr8')
         # image_message.header = self.header
         # self._image.publish(image_message)
+        #####
 
         if center is None:
             return
@@ -485,7 +484,7 @@ class Swatter(Node):
             self.wls_marker_pub,
             self.wls_path_pub,
             ns='ball_trajectory_wls',
-            color_rgba=(1.0, 1.0, 1.0, 1.0),  # Green for WLS
+            color_rgba=(1.0, 1.0, 1.0, 1.0),  # white for WLS
         )
 
         if path is None:
