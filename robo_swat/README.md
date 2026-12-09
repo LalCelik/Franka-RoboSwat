@@ -69,3 +69,32 @@ ros2 run tf2_tools view_frames
 
 ros2 run tf2_ros tf2_echo camera_link camera_color_optical_frame
 
+viper pose:
+header:
+  stamp:
+    sec: 1796777079
+    nanosec: 685772329
+  frame_id: ''
+name:
+- fer_joint1
+- fer_joint2
+- fer_joint3
+- fer_joint4
+- fer_joint5
+- fer_joint6
+- fer_joint7
+- fer_finger_joint1
+- fer_finger_joint2
+position:
+- -0.05073112525219935
+- -1.3859519335428927
+- 0.07268822103264802
+- -2.8483863799119233
+- 0.05226710969854472
+- 1.4707697498268548
+- 0.7128618908917254
+- 0.03947748616337776
+- 0.03947748616337776
+
+
+

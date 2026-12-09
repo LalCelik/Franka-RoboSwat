@@ -96,7 +96,7 @@ class Swatter(Node):
         # Nodes from Intercept: 
         self.callback_group = MutuallyExclusiveCallbackGroup()
         # self.traj_sub = self.create_subscription(Path, '/ball_trajectory/wls_path', self.traj_callback, 10, callback_group=self.callback_group)
-        self.y_plane = 0
+        self.y_plane = 0.0
         self.goal = None
         self.motion_interface = MotionPlanningInterface(self)
         self.tf_static_broadcaster = StaticTransformBroadcaster(self)
@@ -248,7 +248,12 @@ class Swatter(Node):
             return None
 
         # depth at pixel (u, v)
-        depth = self.depth_image[v, u]
+        # depth = self.depth_image[v, u]
+        patch = self.depth_image[max(v-3,0):v+4 ,max(u-3,0):u+4]
+        vals = patch[patch > 0]
+        if vals.size == 0:
+            return None
+        depth = np.median(vals)
 
         # TODO to meters. not sure what type of data realsense sends so convert both. can check later
         if self.depth_image.dtype == np.uint16:

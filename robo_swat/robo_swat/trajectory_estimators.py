@@ -231,9 +231,9 @@ class WLSTrajectoryEstimator:
     def __init__(
         self,
         window_size=8,
-        min_frames=3,
+        min_frames=4,
         recency_tau_s=0.10,
-        reset_timeout=0.25,
+        reset_timeout=0.5,
         ridge=1e-8,
     ):
         self.window_size = int(window_size)
@@ -291,135 +291,112 @@ class WLSTrajectoryEstimator:
         self.coeffs = None
 
     def fit_plane(self):
-        """Fit a vertical plane constrained to be perpendicular to XY ground."""
+        """Fit a best-fit plane using PCA/SVD and project points into 2D."""
 
         if len(self.buffer) < self.min_frames:
             return False
+
+        times = np.array([item[0] for item in self.buffer], dtype=float)
 
         points = np.array([item[1] for item in self.buffer], dtype=float)
 
         # 1. Calculate centroid
         self.plane_origin = np.mean(points, axis=0)
 
-        # 2. Center points
+        # 2. Center the points
         centered = points - self.plane_origin
 
-        # 3. Project trajectory onto XY to find its main direction
-        xy_points = centered[:, :2]
+        # 3. SVD for PCA
+        _, singular_values, Vt = np.linalg.svd(centered, full_matrices=False)
 
-        _, singular_values, Vt = np.linalg.svd(
-            xy_points,
-            full_matrices=False
-        )
-
-        if singular_values[0] < 1e-8:
+        # Need two independent directions to define a plane
+        if len(singular_values) < 3 or singular_values[1] < 1e-8:
             self.plane_origin = None
             return False
 
-        # 4. Main trajectory direction in XY
-        direction_xy = Vt[0]
+        # 4. Extract plane coordinate axes
+        self.plane_u = Vt[0]
+        self.plane_v = Vt[1]
+        self.plane_normal = Vt[2]
 
-        self.plane_u = np.array([
-            direction_xy[0],
-            direction_xy[1],
-            0.0
-        ])
-
-        # 5. Vertical direction
-        self.plane_v = np.array([0.0, 0.0, 1.0])
-
-        # 6. Plane normal (horizontal)
-        self.plane_normal = np.cross(self.plane_u, self.plane_v)
-
-        # 7. Project 3D points onto the plane coordinates
-        self.points_2d = np.column_stack((
-            centered @ self.plane_u,
-            centered @ self.plane_v
-        ))
+        # 5. Project 3D points onto the plane coordinates
+        self.points_2d = np.column_stack(
+            (centered @ self.plane_u, centered @ self.plane_v)
+        )
 
         return True
 
-    def predict(self, horizon_s=0.20, dt_step=0.0001):
-        """Fit a weighted quadratic in 2D and predict future positions."""
-
-        if self.points_2d is None or self.last_t is None:
+    def predict(self, horizon_s=0.20, dt_step=0.004):
+        if len(self.buffer) < self.min_frames:
             return None
 
-        times = np.array([item[0] for item in self.buffer], dtype=float)
+        times = np.array([item[0] for item in self.buffer])
+        points = np.array([item[1] for item in self.buffer])
 
-        points = np.array([item[1] for item in self.buffer], dtype=float)
-
-        pts_2d = self.points_2d
-
-        # 1. Relative timestamps
+        # Relative time, latest measurement is t = 0
         tau = times - self.last_t
 
-        # 2. Recency weighting
-        age = self.last_t - times
-        w_time = np.exp(-age / self.recency_tau_s)
+        # Gravity in camera / robot coordinates
+        g = np.array([0.0, 0.0, -9.8])
 
-        # 3. Depth-dependent weighting
-        depths = np.maximum(points[:, 2], 0.2)
+        # Remove expected gravity displacement
+        corrected_points = (
+            points - 0.5 * tau[:, None]**2 * g
+        )
 
-        sigma_z = 0.005 + 0.015 * (depths**2)
-        w_depth = 1.0 / (sigma_z**2)
+        # Recency weighting
+        age = -tau
+        w = np.exp(-age / self.recency_tau_s)
+        w /= np.max(w)
 
-        w = w_time * w_depth
-        w = w / np.max(w)
+        # Fit p = p0 + v0 * t
+        A = np.column_stack([
+            np.ones_like(tau),
+            tau
+        ])
 
-        # 4. Construct quadratic design matrix
-        A = np.column_stack((np.ones_like(tau), tau, tau**2))
-
-        # 5. Weighted Least Squares
         sqrt_w = np.sqrt(w)
 
         Aw = A * sqrt_w[:, None]
-        Bw = pts_2d * sqrt_w[:, None]
+        Bw = corrected_points * sqrt_w[:, None]
 
-        ATA = Aw.T @ Aw + self.ridge * np.eye(3)
+        # Weighted least squares
+        ATA = Aw.T @ Aw
         ATP = Aw.T @ Bw
 
-        # Coefficients: rows [c0, c1, c2], columns [x, y]
-        self.coeffs = np.linalg.solve(ATA, ATP)
-
-        c0 = self.coeffs[0]
-        c1 = self.coeffs[1]
-        c2 = self.coeffs[2]
-
-        # 6. Generate future timestamps
-        n_steps = max(1, int(np.ceil(horizon_s / dt_step)))
-
-        future_tau = np.linspace(0.0, horizon_s, n_steps + 1)
-
-        # 7. Predict 2D positions
-        positions_2d = (
-            c0[None, :]
-            + future_tau[:, None] * c1[None, :]
-            + future_tau[:, None] ** 2 * c2[None, :]
+        coeffs = np.linalg.solve(
+            ATA + self.ridge * np.eye(2),
+            ATP
         )
 
-        # 8. Predict 2D velocities
-        velocities_2d = c1[None, :] + 2.0 * future_tau[:, None] * c2[None, :]
+        p0 = coeffs[0]
+        v0 = coeffs[1]
 
-        # 9. Transform 2D predictions back into 3D
-        positions_3d = (
-            self.plane_origin[None, :]
-            + positions_2d[:, 0:1] * self.plane_u[None, :]
-            + positions_2d[:, 1:2] * self.plane_v[None, :]
+        # Future trajectory
+        n_steps = max(
+            1, int(np.ceil(horizon_s / dt_step))
         )
 
-        velocities_3d = (
-            velocities_2d[:, 0:1] * self.plane_u[None, :]
-            + velocities_2d[:, 1:2] * self.plane_v[None, :]
+        future_tau = np.linspace(
+            0.0, horizon_s, n_steps + 1
+        )
+
+        positions = (
+            p0[None, :]
+            + future_tau[:, None] * v0[None, :]
+            + 0.5 * future_tau[:, None]**2 * g
+        )
+
+        velocities = (
+            v0[None, :]
+            + future_tau[:, None] * g
         )
 
         return TrajectoryPrediction(
             t_ref=self.last_t,
-            position=positions_3d[0].copy(),
-            velocity=velocities_3d[0].copy(),
+            position=positions[0].copy(),
+            velocity=velocities[0].copy(),
             times=self.last_t + future_tau,
-            positions=positions_3d,
-            velocities=velocities_3d,
-            positions_2d=positions_2d,
-            velocities_2d=velocities_2d,
+            positions=positions,
+            velocities=velocities,
         )

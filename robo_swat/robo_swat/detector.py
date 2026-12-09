@@ -23,6 +23,10 @@ class Detector:
         hsv = cv2.cvtColor(images, cv2.COLOR_BGR2HSV)
 
         # define the orange color range in HSV
+        # lower_blue = np.array([92, 100, 55])
+        # upper_blue = np.array([128, 255, 255])
+
+        #narrower range
         lower_blue = np.array([95, 130, 70])
         upper_blue = np.array([125, 255, 255])
 
