@@ -78,7 +78,7 @@ def generate_launch_description():
             ],
             output="screen",
     )
-    with open(os.path.expanduser('~/ws/hw3/src/F26_hw3_Group2/robo_swat/config/servo.yaml')) as f:
+    with open(PathJoinSubstitution([FindPackageShare('robo_swat'), 'config', 'servo.yaml'])) as f:
         servo_yaml = yaml.safe_load(f)
 
     servo_node = Node(
