@@ -20,11 +20,18 @@ from collections import deque
 from robotcontrol.motion_planning_interface import MotionPlanningInterface
 from tf2_ros.static_transform_broadcaster import StaticTransformBroadcaster
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+from moveit_msgs.srv import ServoCommandType
 import time
 
 
 import numpy as np
 import math
+
+from enum import Enum
+
+class SwatState(Enum):
+    IDLE = 0
+    MOVING = 1
 
 
 class Swatter(Node):
@@ -79,7 +86,7 @@ class Swatter(Node):
         self.detected_marker_pub = self.create_publisher(Marker, '/projectile/detected_points_marker', 10)
 
         self.detected_points = []
-        self.detected_points = deque(maxlen=40) 
+        self.detected_points = deque(maxlen=40)
         self.rgb = None
         self.detector = Detector()
         self.detected_pt = []
@@ -93,10 +100,28 @@ class Swatter(Node):
         self.trajectory_published = False
         self._last_detection_time = None
 
-        # Nodes from Intercept: 
+        # Nodes from Intercept:
         self.callback_group = MutuallyExclusiveCallbackGroup()
         # self.traj_sub = self.create_subscription(Path, '/ball_trajectory/wls_path', self.traj_callback, 10, callback_group=self.callback_group)
-        self.y_plane = 0.0
+
+        # Interception ellipsoid in robot base frame
+        self.declare_parameter('ellipsoid_center', [0.40, 0.0, 0.0])
+        self.declare_parameter('ellipsoid_axes', [0.30, 0.30, 0.40])
+        self.ellipsoid_center = np.array(self.get_parameter('ellipsoid_center').value,dtype=float)
+        self.ellipsoid_axes = np.array(self.get_parameter('ellipsoid_axes').value,dtype=float)
+
+        # RViz ellipsoid visualization
+        self.ellipsoid_marker_pub = self.create_publisher(
+            Marker,
+            '/swatter/interception_ellipsoid',
+            10
+        )
+
+        self.ellipsoid_timer = self.create_timer(
+            1.0,
+            self.publish_ellipsoid_marker
+        )
+
         self.goal = None
         self.motion_interface = MotionPlanningInterface(self)
         self.tf_static_broadcaster = StaticTransformBroadcaster(self)
@@ -114,12 +139,141 @@ class Swatter(Node):
 
         self.time_debug_arr = []
 
+        # self.waypoints = [
+        #     np.array([0.307,0.05,0.590]),
+        #     np.array([0.307,0.035,0.625]),
+        #     np.array([0.307,0.0,0.640]),
+        #     np.array([0.307,-0.035,0.625]),
+        #     np.array([0.307,-0.05,0.590]),
+        #     np.array([0.307,-0.035,0.555]),
+        #     np.array([0.307,0.0,0.540]),
+        #     np.array([0.307,0.035,0.555]),
+        # ]
+
+        # self.wp_index = 0
+        # self.wandering = False
+        # self.declare_parameter('wander',False)
+        # self.stop_count = 0
+        self.last_seen = 0.0
+        self.pose_pub = self.create_publisher(PoseStamped,'/servo_node/pose_target_cmds',10)
+        self.switch_client = self.create_client(ServoCommandType,'/servo_node/switch_command_type')
+        self.servo_timer = self.create_timer(0.01, self.servo_step)
+
+        self.state = SwatState.IDLE
+        self.servo_ready = False
+        self.hold_pose = None          # latched EE pos while waiting for WLS min_frames
+        self.intercept_target = None   # 3D intercept point on/inside ellipsoid
+        self.helix_t = 0.0             # phase/time parameter for helical IDLE motion
+        self.cmd = None
+
     async def startup(self):
         '''Runs once, one second after the node starts'''
         self.startup_timer.cancel()
         await self.motion_interface.scene.load_scene()
         self.is_scene_loaded = True
         self.get_logger().info('Scene loaded')
+
+        #servo client
+        # if self.switch_client.wait_for_service(timeout_sec=5.0):
+        #     req = ServoCommandType.Request()
+        #     req.command_type = 2
+        #     self.switch_client.call_async(req)
+
+        if self.switch_client.wait_for_service(timeout_sec=5.0):
+            req = ServoCommandType.Request()
+            req.command_type = 2  # POSE
+            res = await self.switch_client.call_async(req)
+            self.servo_ready = bool(res.success)
+            self.get_logger().info(f'Servo POSE mode active: {self.servo_ready}')
+        else:
+            self.get_logger().error('/servo_node/switch_command_type service unavailable')
+
+    def get_ee_position(self):
+        t = self.tf_buffer.lookup_transform('base','fer_link8',rclpy.time.Time())
+        p = t.transform.translation
+        r = t.transform.rotation
+        if not hasattr(self,'ee_quat'):
+            self.ee_quat = [r.x,r.y,r.z,r.w]
+        return np.array([p.x,p.y,p.z])
+
+    def publish_servo_pose(self,position):
+        msg = PoseStamped()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = 'base'
+        msg.pose.position.x = float(position[0])
+        msg.pose.position.y = float(position[1])
+        msg.pose.position.z = float(position[2])
+        msg.pose.orientation.x = float(self.ee_quat[0])
+        msg.pose.orientation.y = float(self.ee_quat[1])
+        msg.pose.orientation.z = float(self.ee_quat[2])
+        msg.pose.orientation.w = float(self.ee_quat[3])
+        self.pose_pub.publish(msg)
+
+
+    def compute_helix_point(self, t: float) -> np.ndarray:
+        c = np.array([0.307,0.0,0.590])
+        return c+np.array([0.0,0.08*math.sin(2.0*t),0.05*math.sin(1.2*t)])
+
+    # def servo_step(self):
+    #     # if not self.get_parameter('wander').value:
+    #     #     return
+    #     now = self.get_clock().now().nanoseconds*1e-9
+    #     try:
+    #         ee = self.get_ee_position()
+    #     except Exception:
+    #         return
+    #     if not self.wandering:
+    #         if self.stop_count > 0:
+    #             self.stop_count -= 1
+    #             self.publish_servo_pose(ee)
+    #         elif not self.is_moving and now - self.last_seen > 2.0:
+    #             self.wandering = True
+    #         return
+    #     wp = self.waypoints[self.wp_index]
+    #     if np.linalg.norm(wp-ee) < 0.03:
+    #         self.wp_index = (self.wp_index+1)%len(self.waypoints)
+    #         wp = self.waypoints[self.wp_index]
+    #     self.publish_servo_pose(wp)
+
+    def servo_step(self):
+        if not self.servo_ready or not self.is_scene_loaded:
+            return
+
+        now = self.get_clock().now().nanoseconds * 1e-9
+        try:
+            ee = self.get_ee_position()
+        except Exception:
+            return
+
+        if self.state == SwatState.MOVING:
+            if now - self.last_seen > self._session_timeout:
+                self.state = SwatState.IDLE
+                self.intercept_target = None
+                self.hold_pose = None
+                self.trajectory_published = False
+                self.wls.reset()
+                return
+
+            if self.intercept_target is not None:
+                self.publish_servo_pose(self.intercept_target)
+            else:
+                # 1st frame detected, waiting for WLS min_frames: hold current pose
+                if self.hold_pose is None:
+                    self.hold_pose = ee
+                self.publish_servo_pose(self.hold_pose)
+            return
+
+        # SwatState.IDLE: helical motion on the ellipsoid above z = 0.2
+        self.helix_t += 0.05
+        target = self.compute_helix_point(self.helix_t)
+        if self.cmd is None or np.linalg.norm(self.cmd-ee) > 0.05:
+            self.cmd = ee
+        step = target-self.cmd
+        n = np.linalg.norm(step)
+        if n > 0.01:
+            target = self.cmd+step/n*0.01
+        self.cmd = target
+        self.publish_servo_pose(target)
 
     def base_to_camera(self):
         """Broadcast a static transform from the base to the camera_link"""
@@ -136,50 +290,166 @@ class Swatter(Node):
         t.transform.rotation.w = float(self.camera_link_orientation[3])
         self.tf_static_broadcaster.sendTransform(t)
 
+    def find_ellipsoid_intersection(self, path):
+        """
+        Find the first point where the predicted ball trajectory
+        enters an ellipsoid in the robot base frame.
+        """
+
+        center = self.ellipsoid_center
+        axes = self.ellipsoid_axes
+
+        points = [
+            np.array([
+                pose.pose.position.x,
+                pose.pose.position.y,
+                pose.pose.position.z
+            ], dtype=float)
+            for pose in path.poses
+        ]
+
+        for i in range(len(points) - 1):
+
+            p0 = points[i]
+            p1 = points[i + 1]
+
+            # Line segment between consecutive trajectory points
+            d = p1 - p0
+
+            # Normalize coordinates relative to ellipsoid
+            r = (p0 - center) / axes
+            v = d / axes
+
+            # Ellipsoid equation:
+            # x^2/a^2 + y^2/b^2 + z^2/c^2 = 1
+
+            a = np.dot(v, v)
+            b = 2.0 * np.dot(r, v)
+            c = np.dot(r, r) - 1.0
+
+            # If starting point is already inside
+            if c <= 0:
+                return p0
+
+            if a < 1e-12:
+                continue
+
+            discriminant = b**2 - 4.0 * a * c
+
+            if discriminant < 0:
+                continue
+
+            sqrt_disc = math.sqrt(discriminant)
+
+            roots = [
+                (-b - sqrt_disc) / (2.0 * a),
+                (-b + sqrt_disc) / (2.0 * a)
+            ]
+
+            # First intersection along the segment
+            for t in sorted(roots):
+
+                if 0.0 <= t <= 1.0:
+
+                    intersection = p0 + t * d
+
+                    self.get_logger().info(
+                        f"Ellipsoid intersection: {intersection}"
+                    )
+
+                    return intersection
+
+        return None
+
     async def traj_callback(self, msg):
+
         if not self.is_scene_loaded:
-            self.get_logger().warning('Scene not loaded yet :()')
+            self.get_logger().warning('Scene not loaded yet')
             return
 
         self.get_logger().info('Received a path!!!')
-        # close_value = []
+
         self.goal = None
-        pose_msg = msg.poses
-        tolerance = 0.1
-        self.time_debug_arr.append(("before interceptor",time.perf_counter()))
-        
-        for i in range(len(pose_msg)):
-            if (math.isclose(pose_msg[i].pose.position.y, self.y_plane, rel_tol=0.0, abs_tol=tolerance)):
-                # move to that pose
-                # change the quartenion
-                self.get_logger().info('Foound a point close to y=0 plane on the path')
-                self.goal = Pose()
-                self.goal.position = pose_msg[i].pose.position
-                self.goal.position.z = max(pose_msg[i].pose.position.z, 0.2)
-                # keep the same quartenion as the ready position: 0.924, -0.383, -0.000, -0.000
-                self.goal.orientation.x = 0.924
-                self.goal.orientation.y = -0.383
-                self.goal.orientation.z = -0.000
-                self.goal.orientation.w = -0.000
-                break
 
-        if self.goal is not None:
-            self.get_logger().info("Found a point close to the y=0 plane in the threshold hold set")
-            self.time_debug_arr.append(("after intercept",time.perf_counter()))
-            await self.move_to_goal()
+        self.time_debug_arr.append(
+            ("before interceptor", time.perf_counter())
+        )
+
+        intersection = self.find_ellipsoid_intersection(msg)
+
+        if intersection is None:
+
+            self.get_logger().info(
+                "Trajectory does not intersect ellipsoid"
+            )
+
             return
-                # command to move to the x, y, z
 
-        self.get_logger().info("No point close to the y=0 plane in the threshold hold set")
+        self.goal = Pose()
+
+        self.goal.position.x = float(intersection[0])
+        self.goal.position.y = float(intersection[1])
+        # self.goal.position.z = max(float(intersection[2]), 0.2) - 0.05
+        self.goal.position.z = max(float(intersection[2]), 0.2)
+
+
+        # Vector from ellipsoid center to interception point
+        # n = intersection - self.ellipsoid_center
+        # n /= np.linalg.norm(n)
+
+        # # Align local X axis with n
+        # tool_axis = np.array([1.0, 0.0, 0.0])
+
+        # cross = np.cross(tool_axis, n)
+        # dot = np.dot(tool_axis, n)
+
+        # q_align = np.array([
+        #     cross[0],
+        #     cross[1],
+        #     cross[2],
+        #     1.0 + dot
+        # ])
+        # q_align /= np.linalg.norm(q_align)
+
+        # # Apply 90 degree rotation around local Y
+        # q_rot = np.array([0.0, np.sin(np.pi/4), 0.0, np.cos(np.pi/4)])
+
+        # q_final = (R.from_quat(q_align) * R.from_quat(q_rot)).as_quat()
+
+        # self.goal.orientation.x = q_final[0]
+        # self.goal.orientation.y = q_final[1]
+        # self.goal.orientation.z = q_final[2]
+        # self.goal.orientation.w = q_final[3]
+
+        # -------
+
+        # yaw = math.atan2(self.ellipsoid_center[1] - intersection[1], self.ellipsoid_center[0] - intersection[0])
+
+        # self.goal.orientation.x = math.cos(yaw/2)
+        # self.goal.orientation.y = math.sin(yaw/2)
+        # self.goal.orientation.z = 0.0
+        # self.goal.orientation.w = 0.0
+
+
+        self.get_logger().info(
+            "Ball enters ellipsoid. Planning interception!"
+        )
+
+        self.time_debug_arr.append(
+            ("after intercept", time.perf_counter())
+        )
+
+        await self.move_to_goal()
 
     async def move_to_goal(self):
         self.get_logger().info("Planning path!")
         self.time_debug_arr.append(("before moveit planning",time.perf_counter()))
         goal_traj = await self.motion_interface.plan(
-                    start=None, goal=self.goal, cartesian=True
+                    start=None, goal=self.goal, cartesian=False
                 )
+
         self.time_debug_arr.append(("after moveit planning",time.perf_counter()))
-        
+
         jt = goal_traj.joint_trajectory
 
         if jt.points:
@@ -195,7 +465,7 @@ class Swatter(Node):
 
         self.get_logger().info("Executing trajectory!")
         self.time_debug_arr.append(("before execution",time.perf_counter()))
-        await self.motion_interface.execute(goal_traj)
+        # await self.motion_interface.execute(goal_traj)
         self.time_debug_arr.append(("after execution",time.perf_counter()))
 
 
@@ -208,6 +478,10 @@ class Swatter(Node):
             self.get_logger().info(
                 f"{action}: timestamp={timestamp:.4f}s, delta={delta:.4f}s"
             )
+
+        #return to ready position
+        # time.sleep(0.5)
+        # await self.motion_interface.move_to_named_config("ready")
 
     def info_callback(self, img):
         '''Recieve the camera information'''
@@ -302,19 +576,35 @@ class Swatter(Node):
         if center is None:
             return
 
+        # self.wandering = False
+        # self.stop_count = 5
+        self.last_seen = self.get_clock().now().nanoseconds*1e-9
+
+        if self.state == SwatState.IDLE:
+            self.state = SwatState.MOVING
+            self.hold_pose = None
+            self.intercept_target = None
+
         # convert here
         u, v = center
         point = self.pixel_to_3d(u,v)
 
         if point is None:
-            return 
+            return
 
         x, y, z = point
 
         # the time the last frame was detected
+        # if (self._last_detection_time is not None
+        #                 and current_time - self._last_detection_time > self._session_timeout):
+        #     self.trajectory_published = False
+        #     self.wls.reset()
+
         if (self._last_detection_time is not None
                         and current_time - self._last_detection_time > self._session_timeout):
             self.trajectory_published = False
+            self.intercept_target = None
+            self.hold_pose = None
             self.wls.reset()
         self._last_detection_time = current_time
 
@@ -342,9 +632,10 @@ class Swatter(Node):
         self.point_pub.publish(msg_b)
 
         self.publish_detected_point_markers(p)
+        self.publish_ellipsoid_marker()
 
         # self.time_debug_arr.append(("detected points published",time.perf_counter()))
-        
+
         self.detected_pt.append((x, y, z, t))
         p_update = [p.point.x, p.point.y, p.point.z]
         # self.ekf.update(p_update, t)
@@ -557,7 +848,42 @@ class Swatter(Node):
         self.detected_marker_pub.publish(points_marker)
         self.detected_marker_pub.publish(line_marker)
 
-        
+    def publish_ellipsoid_marker(self):
+
+        marker = Marker()
+
+        marker.header.frame_id = 'base'
+        marker.header.stamp = self.get_clock().now().to_msg()
+
+        marker.ns = 'interception_ellipsoid'
+        marker.id = 0
+
+        marker.type = Marker.SPHERE
+        marker.action = Marker.ADD
+
+        # Ellipsoid center
+        marker.pose.position.x = float(self.ellipsoid_center[0])
+        marker.pose.position.y = float(self.ellipsoid_center[1])
+        marker.pose.position.z = float(self.ellipsoid_center[2])
+
+        # No rotation: axes align with base frame X/Y/Z
+        marker.pose.orientation.w = 1.0
+
+        # Marker scale is DIAMETER, not radius
+        marker.scale.x = float(self.ellipsoid_axes[0] * 2.0)
+        marker.scale.y = float(self.ellipsoid_axes[1] * 2.0)
+        marker.scale.z = float(self.ellipsoid_axes[2] * 2.0)
+
+        # Color: cyan
+        marker.color.r = 0.0
+        marker.color.g = 0.8
+        marker.color.b = 1.0
+        marker.color.a = 0.3
+
+        marker.lifetime.sec = 0
+
+        self.ellipsoid_marker_pub.publish(marker)
+
 
 def main(args=None):
     """

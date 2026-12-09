@@ -5,7 +5,8 @@ from launch.substitutions import PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
 from launch_ros.actions import Node
 from moveit_configs_utils import MoveItConfigsBuilder
-
+import os
+import yaml
 
 
 def generate_launch_description():
@@ -77,11 +78,27 @@ def generate_launch_description():
             ],
             output="screen",
     )
+    with open(os.path.expanduser('~/ws/hw3/src/F26_hw3_Group2/robo_swat/config/servo.yaml')) as f:
+        servo_yaml = yaml.safe_load(f)
+
+    servo_node = Node(
+        package='moveit_servo',
+        executable='servo_node',
+        output='screen',
+        parameters=[
+            {'moveit_servo': servo_yaml},
+            moveit_config.robot_description,
+            moveit_config.robot_description_semantic,
+            moveit_config.robot_description_kinematics,
+            moveit_config.joint_limits,
+        ],
+    )
 
     return LaunchDescription(
         [
             realsense,
             rviz_node,
             swatter,
+            servo_node
         ]
     )
