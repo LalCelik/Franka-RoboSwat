@@ -219,7 +219,8 @@ class Swatter(Node):
         # y = self.wls.buffer[self.min_frames_init_guess - 1][1][1]
         # z = self.wls.buffer[self.min_frames_init_guess - 1][1][2]
 
-        c = np.array([0.307,0.0,0.590])
+        c = self.ellipsoid_center + np.array([0.0, 0.0, 0.590])
+        # c = np.array([0.307,0.0,0.590])
         return c+np.array([0.0,0.08*math.sin(2.0*t),0.05*math.sin(1.2*t)])
         # return [x,y,z]
     
@@ -279,6 +280,7 @@ class Swatter(Node):
                 self.publish_servo_pose(self.intercept_target)
             else:
                 # 1st frame detected, waiting for WLS min_frames: hold current pose
+                # TODO: Vankley and Jared's initial guess code will go here?
                 if self.hold_pose is None:
                     self.hold_pose = ee
                 self.publish_servo_pose(self.hold_pose)

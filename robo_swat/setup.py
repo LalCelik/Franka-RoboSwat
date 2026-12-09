@@ -21,6 +21,8 @@ setup(
         ('share/' + package_name + '/config', ['config/calib.yaml']),
         ('share/' + package_name + '/config', ['config/tags.yaml']),
         ('share/' + package_name + '/config', ['config/moveit.rviz']),
+        ('share/' + package_name + '/config', ['config/servo.yaml']),
+
     ],
     package_data={'': ['py.typed']},
     install_requires=['setuptools'],

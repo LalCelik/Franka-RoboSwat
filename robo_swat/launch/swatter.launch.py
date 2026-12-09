@@ -7,6 +7,7 @@ from launch_ros.actions import Node
 from moveit_configs_utils import MoveItConfigsBuilder
 import os
 import yaml
+from ament_index_python.packages import get_package_share_directory
 
 
 def generate_launch_description():
@@ -78,8 +79,12 @@ def generate_launch_description():
             ],
             output="screen",
     )
-    with open(PathJoinSubstitution([FindPackageShare('robo_swat'), 'config', 'servo.yaml'])) as f:
+
+    with open(os.path.join(get_package_share_directory('robo_swat'), 'config', 'servo.yaml')) as f:
         servo_yaml = yaml.safe_load(f)
+            
+    # with open(PathJoinSubstitution([FindPackageShare('robo_swat'), 'config', 'servo.yaml'])) as f:
+    #     servo_yaml = yaml.safe_load(f)
 
     servo_node = Node(
         package='moveit_servo',
