@@ -158,6 +158,7 @@ class Swatter(Node):
         self.pose_pub = self.create_publisher(PoseStamped,'/servo_node/pose_target_cmds',10)
         self.switch_client = self.create_client(ServoCommandType,'/servo_node/switch_command_type')
         self.servo_timer = self.create_timer(0.01, self.servo_step)
+        self.min_frames_init_guess = 2
 
         self.state = SwatState.IDLE
         self.servo_ready = False
@@ -211,8 +212,17 @@ class Swatter(Node):
 
 
     def compute_helix_point(self, t: float) -> np.ndarray:
+        # if len(self.wls.buffer) < self.min_frames_init_guess:
+        #     return self.get_ee_position()
+        
+        # x = self.wls.buffer[self.min_frames_init_guess - 1][1][0]
+        # y = self.wls.buffer[self.min_frames_init_guess - 1][1][1]
+        # z = self.wls.buffer[self.min_frames_init_guess - 1][1][2]
+
         c = np.array([0.307,0.0,0.590])
         return c+np.array([0.0,0.08*math.sin(2.0*t),0.05*math.sin(1.2*t)])
+        # return [x,y,z]
+    
 
     # def servo_step(self):
     #     # if not self.get_parameter('wander').value:
@@ -236,7 +246,18 @@ class Swatter(Node):
     #     self.publish_servo_pose(wp)
 
     def servo_step(self):
+
+        now = time.perf_counter()
+
+        if not hasattr(self, 'helix_start'):
+            self.helix_start = now
+
+        self.helix_t = now - self.helix_start
+
         if not self.servo_ready or not self.is_scene_loaded:
+            return
+        
+        if self.is_moving:
             return
 
         now = self.get_clock().now().nanoseconds * 1e-9
@@ -265,12 +286,25 @@ class Swatter(Node):
 
         # SwatState.IDLE: helical motion on the ellipsoid above z = 0.2
         self.helix_t += 0.05
+
+        # target = np.array(self.compute_helix_point(self.helix_t), dtype=float)
+
+        # step = target - ee
+        # n = np.linalg.norm(step)
+
+        # max_step = 0.005  # 5 mm per servo update
+
+        # if n > max_step:
+        #     target = ee + step / n * max_step
+
+        # self.publish_servo_pose(target)
+
         target = self.compute_helix_point(self.helix_t)
         if self.cmd is None or np.linalg.norm(self.cmd-ee) > 0.05:
             self.cmd = ee
         step = target-self.cmd
         n = np.linalg.norm(step)
-        if n > 0.01:
+        if n > 0.1:
             target = self.cmd+step/n*0.01
         self.cmd = target
         self.publish_servo_pose(target)
@@ -392,6 +426,10 @@ class Swatter(Node):
         # self.goal.position.z = max(float(intersection[2]), 0.2) - 0.05
         self.goal.position.z = max(float(intersection[2]), 0.2)
 
+        self.goal.orientation.x = 0.924
+        self.goal.orientation.y = -0.383
+        self.goal.orientation.z = 0.0
+        self.goal.orientation.w = 0.0
 
         # Vector from ellipsoid center to interception point
         # n = intersection - self.ellipsoid_center
