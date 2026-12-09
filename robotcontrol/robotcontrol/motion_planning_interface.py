@@ -140,6 +140,7 @@ class MotionPlanningInterface:
                 start = await self.get_ik(start, self.arm_group_name)
 
             planned_trajectory = await self.planner.plan_config_to_config_path(goal, start)
+        
         # Goal is a Cartesian pose
         elif isinstance(goal, Pose):
             if cartesian:

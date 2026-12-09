@@ -231,7 +231,7 @@ class WLSTrajectoryEstimator:
     def __init__(
         self,
         window_size=8,
-        min_frames=4,
+        min_frames=5,
         recency_tau_s=0.10,
         reset_timeout=0.5,
         ridge=1e-8,
@@ -337,7 +337,7 @@ class WLSTrajectoryEstimator:
         tau = times - self.last_t
 
         # Gravity in camera / robot coordinates
-        g = np.array([0.0, 0.0, -9.8])
+        g = np.array([0.0, 0.0, -11])
 
         # Remove expected gravity displacement
         corrected_points = (

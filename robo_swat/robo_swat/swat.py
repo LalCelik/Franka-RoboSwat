@@ -49,7 +49,9 @@ class Swatter(Node):
         rgb_sub = message_filters.Subscriber(self,Image,'/camera/camera/color/image_raw')
         depth_sub = message_filters.Subscriber(self,Image,'/camera/camera/aligned_depth_to_color/image_raw')
         # The largest timestep allowed between frames is less than frame period, so frames should be matched...
-        self.sync = message_filters.ApproximateTimeSynchronizer([rgb_sub,depth_sub],10,0.02)
+        # self.sync = message_filters.ApproximateTimeSynchronizer([rgb_sub,depth_sub],10,0.02)
+        self.sync = message_filters.ApproximateTimeSynchronizer([rgb_sub,depth_sub],10,0.005)
+
         self.sync.registerCallback(self.sync_callback)
 
         self.header = None
@@ -96,7 +98,25 @@ class Swatter(Node):
         # Nodes from Intercept: 
         self.callback_group = MutuallyExclusiveCallbackGroup()
         # self.traj_sub = self.create_subscription(Path, '/ball_trajectory/wls_path', self.traj_callback, 10, callback_group=self.callback_group)
-        self.y_plane = 0.0
+
+        # Interception ellipsoid in robot base frame
+        self.declare_parameter('ellipsoid_center', [0.40, 0.0, 0.0])
+        self.declare_parameter('ellipsoid_axes', [0.30, 0.30, 0.40])
+        self.ellipsoid_center = np.array(self.get_parameter('ellipsoid_center').value,dtype=float)
+        self.ellipsoid_axes = np.array(self.get_parameter('ellipsoid_axes').value,dtype=float)
+
+        # RViz ellipsoid visualization
+        self.ellipsoid_marker_pub = self.create_publisher(
+            Marker,
+            '/swatter/interception_ellipsoid',
+            10
+        )
+
+        self.ellipsoid_timer = self.create_timer(
+            1.0,
+            self.publish_ellipsoid_marker
+        )
+
         self.goal = None
         self.motion_interface = MotionPlanningInterface(self)
         self.tf_static_broadcaster = StaticTransformBroadcaster(self)
@@ -113,6 +133,10 @@ class Swatter(Node):
         self.is_moving = False
 
         self.time_debug_arr = []
+        self.initial_guess = False
+        self.min_frames_init_guess = 1  # TODO: Make param
+        self.guess_y = 0.2
+        self.guess_z = 0.3
 
     async def startup(self):
         '''Runs once, one second after the node starts'''
@@ -136,41 +160,163 @@ class Swatter(Node):
         t.transform.rotation.w = float(self.camera_link_orientation[3])
         self.tf_static_broadcaster.sendTransform(t)
 
+    def find_ellipsoid_intersection(self, path):
+        """
+        Find the first point where the predicted ball trajectory
+        enters an ellipsoid in the robot base frame.
+        """
+
+        center = self.ellipsoid_center
+        axes = self.ellipsoid_axes
+
+        points = [
+            np.array([
+                pose.pose.position.x,
+                pose.pose.position.y,
+                pose.pose.position.z
+            ], dtype=float)
+            for pose in path.poses
+        ]
+
+        for i in range(len(points) - 1):
+
+            p0 = points[i]
+            p1 = points[i + 1]
+
+            # Line segment between consecutive trajectory points
+            d = p1 - p0
+
+            # Normalize coordinates relative to ellipsoid
+            r = (p0 - center) / axes
+            v = d / axes
+
+            # Ellipsoid equation:
+            # x^2/a^2 + y^2/b^2 + z^2/c^2 = 1
+
+            a = np.dot(v, v)
+            b = 2.0 * np.dot(r, v)
+            c = np.dot(r, r) - 1.0
+
+            # If starting point is already inside
+            if c <= 0:
+                return p0
+
+            if a < 1e-12:
+                continue
+
+            discriminant = b**2 - 4.0 * a * c
+
+            if discriminant < 0:
+                continue
+
+            sqrt_disc = math.sqrt(discriminant)
+
+            roots = [
+                (-b - sqrt_disc) / (2.0 * a),
+                (-b + sqrt_disc) / (2.0 * a)
+            ]
+
+            # First intersection along the segment
+            for t in sorted(roots):
+
+                if 0.0 <= t <= 1.0:
+
+                    intersection = p0 + t * d
+
+                    self.get_logger().info(
+                        f"Ellipsoid intersection: {intersection}"
+                    )
+
+                    return intersection
+
+        return None
+    
     async def traj_callback(self, msg):
+
         if not self.is_scene_loaded:
-            self.get_logger().warning('Scene not loaded yet :()')
+            self.get_logger().warning('Scene not loaded yet')
             return
 
         self.get_logger().info('Received a path!!!')
-        # close_value = []
+
         self.goal = None
-        pose_msg = msg.poses
-        tolerance = 0.1
-        self.time_debug_arr.append(("before interceptor",time.perf_counter()))
-        
-        for i in range(len(pose_msg)):
-            if (math.isclose(pose_msg[i].pose.position.y, self.y_plane, rel_tol=0.0, abs_tol=tolerance)):
-                # move to that pose
-                # change the quartenion
-                self.get_logger().info('Foound a point close to y=0 plane on the path')
-                self.goal = Pose()
-                self.goal.position = pose_msg[i].pose.position
-                self.goal.position.z = max(pose_msg[i].pose.position.z, 0.2)
-                # keep the same quartenion as the ready position: 0.924, -0.383, -0.000, -0.000
-                self.goal.orientation.x = 0.924
-                self.goal.orientation.y = -0.383
-                self.goal.orientation.z = -0.000
-                self.goal.orientation.w = -0.000
-                break
 
-        if self.goal is not None:
-            self.get_logger().info("Found a point close to the y=0 plane in the threshold hold set")
-            self.time_debug_arr.append(("after intercept",time.perf_counter()))
-            await self.move_to_goal()
+        self.time_debug_arr.append(
+            ("before interceptor", time.perf_counter())
+        )
+
+        intersection = self.find_ellipsoid_intersection(msg)
+
+        if intersection is None:
+
+            self.get_logger().info(
+                "Trajectory does not intersect ellipsoid"
+            )
+
             return
-                # command to move to the x, y, z
 
-        self.get_logger().info("No point close to the y=0 plane in the threshold hold set")
+        self.goal = Pose()
+
+        self.goal.position.x = float(intersection[0])
+        self.goal.position.y = float(intersection[1])
+        # self.goal.position.z = max(float(intersection[2]), 0.2) - 0.05
+        self.goal.position.z = max(float(intersection[2]), 0.2)
+
+        self.goal.orientation.x = 0.924
+        self.goal.orientation.y = -0.383
+        self.goal.orientation.z = -0.000
+        self.goal.orientation.w = -0.000
+
+
+        # Vector from ellipsoid center to interception point
+        # n = intersection - self.ellipsoid_center
+        # n /= np.linalg.norm(n)
+
+        # # Align local X axis with n
+        # tool_axis = np.array([1.0, 0.0, 0.0])
+
+        # cross = np.cross(tool_axis, n)
+        # dot = np.dot(tool_axis, n)
+
+        # q_align = np.array([
+        #     cross[0],
+        #     cross[1],
+        #     cross[2],
+        #     1.0 + dot
+        # ])
+        # q_align /= np.linalg.norm(q_align)
+
+        # # Apply 90 degree rotation around local Y
+        # q_rot = np.array([0.0, np.sin(np.pi/4), 0.0, np.cos(np.pi/4)])
+
+        # q_final = (R.from_quat(q_align) * R.from_quat(q_rot)).as_quat()
+
+        # self.goal.orientation.x = q_final[0]
+        # self.goal.orientation.y = q_final[1]
+        # self.goal.orientation.z = q_final[2]
+        # self.goal.orientation.w = q_final[3]
+
+        # -------
+
+        # yaw = math.atan2(self.ellipsoid_center[1] - intersection[1], self.ellipsoid_center[0] - intersection[0])
+
+        # q = quaternion_from_euler(math.pi, 0.0, yaw)
+
+        # self.goal.orientation.x = q[0]
+        # self.goal.orientation.y = q[1]
+        # self.goal.orientation.z = q[2]
+        # self.goal.orientation.w = q[3]
+
+
+        self.get_logger().info(
+            "Ball enters ellipsoid. Planning interception!"
+        )
+
+        self.time_debug_arr.append(
+            ("after intercept", time.perf_counter())
+        )
+
+        await self.move_to_goal()
 
     async def move_to_goal(self):
         self.get_logger().info("Planning path!")
@@ -178,6 +324,7 @@ class Swatter(Node):
         goal_traj = await self.motion_interface.plan(
                     start=None, goal=self.goal, cartesian=True
                 )
+        
         self.time_debug_arr.append(("after moveit planning",time.perf_counter()))
         
         jt = goal_traj.joint_trajectory
@@ -209,6 +356,10 @@ class Swatter(Node):
                 f"{action}: timestamp={timestamp:.4f}s, delta={delta:.4f}s"
             )
 
+        #return to ready position
+        time.sleep(0.5)
+        await self.motion_interface.move_to_named_config("ready")
+
     def info_callback(self, img):
         '''Recieve the camera information'''
         self.camera_model.fromCameraInfo(img)
@@ -217,6 +368,7 @@ class Swatter(Node):
 
     def sync_callback(self, rgb_msg, depth_msg):
         '''Called with a color and a depth image taken at the same time'''
+
         self.depth_callback(depth_msg)  # depth first -> main() triggers on self.rgb
         self.rgb_callback(rgb_msg)
 
@@ -287,6 +439,9 @@ class Swatter(Node):
         return X, Y, Z
 
     def convert_image(self, current_time):
+        #for printing
+        start = time.perf_counter()
+
         result_img, center = self.detector.process(self.rgb, self.depth_image)
 
         ##### Debug code for detections, maybe it slows down stuff?
@@ -315,6 +470,7 @@ class Swatter(Node):
         if (self._last_detection_time is not None
                         and current_time - self._last_detection_time > self._session_timeout):
             self.trajectory_published = False
+            self.initial_guess = False
             self.wls.reset()
         self._last_detection_time = current_time
 
@@ -342,6 +498,7 @@ class Swatter(Node):
         self.point_pub.publish(msg_b)
 
         self.publish_detected_point_markers(p)
+        self.publish_ellipsoid_marker()
 
         # self.time_debug_arr.append(("detected points published",time.perf_counter()))
         
@@ -350,10 +507,38 @@ class Swatter(Node):
         # self.ekf.update(p_update, t)
         self.wls.update(p_update, t)
         self.wls.fit_plane()
-        if not self.trajectory_published and len(self.wls.buffer) > self.wls.min_frames:
+        """
+        if robot isn't tracking AND len(self.wls.buffer) >= min_frames_tracking:
+            first, get which side of table point was detected
+            second, find depth of detected point. fixed y and z (for now)
+            finally, go to correct fixed point for each side (depth, side)
+        """
+        # if not self.initial_guess and len(self.wls.buffer) >= self.min_frames_init_guess:
+        #     init_guess_depth = self.wls.buffer[0][1][0]     # Depth of first point in buffer
+        #     # TODO: Use depth and predefined Y, Z for planning
+        #     self.executor.create_task(self.execute_initial_guess, init_guess_depth)
+        #     self.initial_guess = True
+        #     self.get_logger().info(f'guessingggg: {init_guess_depth}')
+
+            
+        if not self.trajectory_published and len(self.wls.buffer) >= self.wls.min_frames:
             self.get_logger().info('Publishing trajectories yay!')
             self.publish_trajectories()
             self.trajectory_published = True
+
+    async def execute_initial_guess(self, depth):
+        # TODO: Use depth and predefined Y, Z for planning
+        init_guess_pose = Pose()
+        
+        init_guess_pose.position.x = depth
+        init_guess_pose.position.y = self.guess_y
+        init_guess_pose.position.z = self.guess_z
+        init_guess_pose.orientation.x = 0.924
+        init_guess_pose.orientation.y = -0.383
+        init_guess_pose.orientation.z = -0.000
+        init_guess_pose.orientation.w = -0.000
+        goal_traj_guess = await self.motion_interface.plan(start=None, goal=init_guess_pose, cartesian=True)
+        await self.motion_interface.execute(goal_traj_guess)
 
     def create_marker(self, p):
         msg_b = Marker()
@@ -557,7 +742,42 @@ class Swatter(Node):
         self.detected_marker_pub.publish(points_marker)
         self.detected_marker_pub.publish(line_marker)
 
-        
+    def publish_ellipsoid_marker(self):
+
+        marker = Marker()
+
+        marker.header.frame_id = 'base'
+        marker.header.stamp = self.get_clock().now().to_msg()
+
+        marker.ns = 'interception_ellipsoid'
+        marker.id = 0
+
+        marker.type = Marker.SPHERE
+        marker.action = Marker.ADD
+
+        # Ellipsoid center
+        marker.pose.position.x = float(self.ellipsoid_center[0])
+        marker.pose.position.y = float(self.ellipsoid_center[1])
+        marker.pose.position.z = float(self.ellipsoid_center[2])
+
+        # No rotation: axes align with base frame X/Y/Z
+        marker.pose.orientation.w = 1.0
+
+        # Marker scale is DIAMETER, not radius
+        marker.scale.x = float(self.ellipsoid_axes[0] * 2.0)
+        marker.scale.y = float(self.ellipsoid_axes[1] * 2.0)
+        marker.scale.z = float(self.ellipsoid_axes[2] * 2.0)
+
+        # Color: cyan
+        marker.color.r = 0.0
+        marker.color.g = 0.8
+        marker.color.b = 1.0
+        marker.color.a = 0.3
+
+        marker.lifetime.sec = 0
+
+        self.ellipsoid_marker_pub.publish(marker)
+
 
 def main(args=None):
     """
