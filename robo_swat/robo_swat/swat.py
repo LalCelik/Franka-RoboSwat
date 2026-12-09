@@ -1,6 +1,7 @@
 import rclpy
 from rclpy.node import Node
 
+from action_msgs.msg import GoalStatus
 from sensor_msgs.msg import CameraInfo, Image
 from builtin_interfaces.msg import Time
 from image_geometry import PinholeCameraModel
@@ -95,7 +96,7 @@ class Swatter(Node):
         self.trajectory_published = False
         self._last_detection_time = None
 
-        # Nodes from Intercept: 
+        # Nodes from Intercept:
         self.callback_group = MutuallyExclusiveCallbackGroup()
         # self.traj_sub = self.create_subscription(Path, '/ball_trajectory/wls_path', self.traj_callback, 10, callback_group=self.callback_group)
 
@@ -134,6 +135,7 @@ class Swatter(Node):
 
         self.time_debug_arr = []
         self.initial_guess = False
+        self.init_guess_goal_handle = None
         self.min_frames_init_guess = 1  # TODO: Make param
         self.guess_y = 0.2
         self.guess_z = 0.3
@@ -230,7 +232,7 @@ class Swatter(Node):
                     return intersection
 
         return None
-    
+
     async def traj_callback(self, msg):
 
         if not self.is_scene_loaded:
@@ -266,7 +268,6 @@ class Swatter(Node):
         self.goal.orientation.y = -0.383
         self.goal.orientation.z = -0.000
         self.goal.orientation.w = -0.000
-
 
         # Vector from ellipsoid center to interception point
         # n = intersection - self.ellipsoid_center
@@ -307,7 +308,6 @@ class Swatter(Node):
         # self.goal.orientation.z = q[2]
         # self.goal.orientation.w = q[3]
 
-
         self.get_logger().info(
             "Ball enters ellipsoid. Planning interception!"
         )
@@ -324,9 +324,9 @@ class Swatter(Node):
         goal_traj = await self.motion_interface.plan(
                     start=None, goal=self.goal, cartesian=True
                 )
-        
+
         self.time_debug_arr.append(("after moveit planning",time.perf_counter()))
-        
+
         jt = goal_traj.joint_trajectory
 
         if jt.points:
@@ -345,7 +345,6 @@ class Swatter(Node):
         await self.motion_interface.execute(goal_traj)
         self.time_debug_arr.append(("after execution",time.perf_counter()))
 
-
         for i, (action, timestamp) in enumerate(self.time_debug_arr):
             if i == 0:
                 delta = 0.0
@@ -356,7 +355,7 @@ class Swatter(Node):
                 f"{action}: timestamp={timestamp:.4f}s, delta={delta:.4f}s"
             )
 
-        #return to ready position
+        # return to ready position
         time.sleep(0.5)
         await self.motion_interface.move_to_named_config("ready")
 
@@ -439,7 +438,7 @@ class Swatter(Node):
         return X, Y, Z
 
     def convert_image(self, current_time):
-        #for printing
+        # for printing
         start = time.perf_counter()
 
         result_img, center = self.detector.process(self.rgb, self.depth_image)
@@ -501,7 +500,7 @@ class Swatter(Node):
         self.publish_ellipsoid_marker()
 
         # self.time_debug_arr.append(("detected points published",time.perf_counter()))
-        
+
         self.detected_pt.append((x, y, z, t))
         p_update = [p.point.x, p.point.y, p.point.z]
         # self.ekf.update(p_update, t)
@@ -513,23 +512,24 @@ class Swatter(Node):
             second, find depth of detected point. fixed y and z (for now)
             finally, go to correct fixed point for each side (depth, side)
         """
-        # if not self.initial_guess and len(self.wls.buffer) >= self.min_frames_init_guess:
-        #     init_guess_depth = self.wls.buffer[0][1][0]     # Depth of first point in buffer
-        #     # TODO: Use depth and predefined Y, Z for planning
-        #     self.executor.create_task(self.execute_initial_guess, init_guess_depth)
-        #     self.initial_guess = True
-        #     self.get_logger().info(f'guessingggg: {init_guess_depth}')
+        if not self.initial_guess and len(self.wls.buffer) >= self.min_frames_init_guess:
+            init_guess_depth = self.wls.buffer[self.min_frames_init_guess - 1][1][0]     # Depth of min_frames_init_guess points in buffer
+            init_guess_z = self.wls.buffer[self.min_frames_init_guess - 1][1][2]
+            # TODO: Need to clip z to prevent joint limits?
+            # TODO: Use depth and predefined Y, Z for planning
+            self.executor.create_task(self.execute_initial_guess, init_guess_depth, init_guess_z)
+            self.initial_guess = True
+            self.get_logger().info(f'guessingggg: {init_guess_depth}')
 
-            
         if not self.trajectory_published and len(self.wls.buffer) >= self.wls.min_frames:
             self.get_logger().info('Publishing trajectories yay!')
             self.publish_trajectories()
             self.trajectory_published = True
 
-    async def execute_initial_guess(self, depth):
+    async def execute_initial_guess(self, depth, z):
         # TODO: Use depth and predefined Y, Z for planning
         init_guess_pose = Pose()
-        
+
         init_guess_pose.position.x = depth
         init_guess_pose.position.y = self.guess_y
         init_guess_pose.position.z = self.guess_z
@@ -538,7 +538,8 @@ class Swatter(Node):
         init_guess_pose.orientation.z = -0.000
         init_guess_pose.orientation.w = -0.000
         goal_traj_guess = await self.motion_interface.plan(start=None, goal=init_guess_pose, cartesian=True)
-        await self.motion_interface.execute(goal_traj_guess)
+
+        self.init_guess_goal_handle = await self.motion_interface.execute(goal_traj_guess, need_to_cancel=True)
 
     def create_marker(self, p):
         msg_b = Marker()
@@ -650,6 +651,13 @@ class Swatter(Node):
 
     async def run_trajectory(self, path):
         try:
+            cancel_response = await self.init_guess_goal_handle.cancel_goal_async()
+            result = await self.init_guess_goal_handle.get_result_async()
+            if result.status not in (
+                GoalStatus.STATUS_CANCELED,
+                GoalStatus.STATUS_SUCCEEDED,
+            ):
+                raise RuntimeError(f"Initial motion ended with status {result.status}")
             await self.traj_callback(path)
         except Exception as e:
             self.get_logger().error(f'Motion failed: {e}')
@@ -690,10 +698,10 @@ class Swatter(Node):
         # if ekf_pred is not None and wls_pred is not None:
         #     ekf_end = ekf_pred.positions[-1]
         #     wls_end = wls_pred.positions[-1]
-            # self.get_logger().info(
-            #     f'EKF +200ms=({ekf_end[0]:.3f},{ekf_end[1]:.3f},{ekf_end[2]:.3f}) '
-            #     f'| WLS +200ms=({wls_end[0]:.3f},{wls_end[1]:.3f},{wls_end[2]:.3f})'
-            # )
+        # self.get_logger().info(
+        #     f'EKF +200ms=({ekf_end[0]:.3f},{ekf_end[1]:.3f},{ekf_end[2]:.3f}) '
+        #     f'| WLS +200ms=({wls_end[0]:.3f},{wls_end[1]:.3f},{wls_end[2]:.3f})'
+        # )
 
     def publish_detected_point_markers(self, p):
 

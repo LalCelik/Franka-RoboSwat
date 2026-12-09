@@ -93,7 +93,7 @@ class MotionPlanningInterface:
         """Move to extended position."""
         await self.move_to_named_config('extended')
 
-    async def execute(self, trajectory):
+    async def execute(self, trajectory, need_to_cancel=False):
         """
         Execute a given trajectory.
 
@@ -109,6 +109,9 @@ class MotionPlanningInterface:
         self.node.get_logger().info(f'Goal_Handle: {goal_handle}')
         if not goal_handle.accepted:
             raise RuntimeError('Ready trajectory goal rejected')
+
+        if need_to_cancel:
+            return goal_handle
 
         result = await goal_handle.get_result_async()
         if result.status != GoalStatus.STATUS_SUCCEEDED:
