@@ -137,7 +137,9 @@ class EKFTrajectoryEstimator:
 
         if self.last_t is not None:
             dt = t - self.last_t
-            if dt <= 0.0 or dt > self.reset_timeout:
+            if dt <= 0.0:
+                return
+            if dt > self.reset_timeout:
                 self.reset()
         else:
             dt = 0.0
@@ -272,7 +274,7 @@ class WLSTrajectoryEstimator:
         self.coeffs = None
 
     def update(self, pos, t):
-        """Only store newly detected 3D positions."""
+        """store newly detected 3D positions."""
 
         pos = np.asarray(pos, dtype=float)
         t = float(t)
@@ -282,6 +284,7 @@ class WLSTrajectoryEstimator:
 
             if dt <= 0.0 or dt > self.reset_timeout:
                 self.reset()
+
 
         self.buffer.append((t, pos.copy()))
         self.last_t = t

@@ -107,6 +107,12 @@ class Swatter(Node):
 
         self.declare_parameter('camera_link_orientation', [0.330, 0.618, -0.629, -0.338]) # add defaults
         self.camera_link_orientation = self.get_parameter('camera_link_orientation').value
+        # self.base_to_camera()
+        self.cam_links = {}
+        for c in ('cam1','cam2'):
+            self.declare_parameter(f'{c}_link_position',[0.0,0.0,0.0])
+            self.declare_parameter(f'{c}_link_orientation',[0.0,0.0,0.0,1.0])
+            self.cam_links[c] = (self.get_parameter(f'{c}_link_position').value,self.get_parameter(f'{c}_link_orientation').value)
         self.base_to_camera()
         self.is_scene_loaded = False
         self.startup_timer = self.create_timer(1.0, self.startup, callback_group=self.callback_group)
@@ -121,20 +127,38 @@ class Swatter(Node):
         self.is_scene_loaded = True
         self.get_logger().info('Scene loaded')
 
+    # def base_to_camera(self):
+    #     """Broadcast a static transform from the base to the camera_link"""
+    #     t = TransformStamped()
+    #     t.header.stamp = self.get_clock().now().to_msg()
+    #     t.header.frame_id = 'base'
+    #     t.child_frame_id = 'camera_link'
+    #     t.transform.translation.x = float(self.camera_link_position[0])
+    #     t.transform.translation.y = float(self.camera_link_position[1])
+    #     t.transform.translation.z = float(self.camera_link_position[2])
+    #     t.transform.rotation.x = float(self.camera_link_orientation[0])
+    #     t.transform.rotation.y = float(self.camera_link_orientation[1])
+    #     t.transform.rotation.z = float(self.camera_link_orientation[2])
+    #     t.transform.rotation.w = float(self.camera_link_orientation[3])
+    #     self.tf_static_broadcaster.sendTransform(t)
+
     def base_to_camera(self):
-        """Broadcast a static transform from the base to the camera_link"""
-        t = TransformStamped()
-        t.header.stamp = self.get_clock().now().to_msg()
-        t.header.frame_id = 'base'
-        t.child_frame_id = 'camera_link'
-        t.transform.translation.x = float(self.camera_link_position[0])
-        t.transform.translation.y = float(self.camera_link_position[1])
-        t.transform.translation.z = float(self.camera_link_position[2])
-        t.transform.rotation.x = float(self.camera_link_orientation[0])
-        t.transform.rotation.y = float(self.camera_link_orientation[1])
-        t.transform.rotation.z = float(self.camera_link_orientation[2])
-        t.transform.rotation.w = float(self.camera_link_orientation[3])
-        self.tf_static_broadcaster.sendTransform(t)
+        """Broadcast a static transform from the base to each camera_link"""
+        ts = []
+        for c,(p,q) in self.cam_links.items():
+            t = TransformStamped()
+            t.header.stamp = self.get_clock().now().to_msg()
+            t.header.frame_id = 'base'
+            t.child_frame_id = f'{c}_link'
+            t.transform.translation.x = float(p[0])
+            t.transform.translation.y = float(p[1])
+            t.transform.translation.z = float(p[2])
+            t.transform.rotation.x = float(q[0])
+            t.transform.rotation.y = float(q[1])
+            t.transform.rotation.z = float(q[2])
+            t.transform.rotation.w = float(q[3])
+            ts.append(t)
+        self.tf_static_broadcaster.sendTransform(ts)
 
     async def traj_callback(self, msg):
         if not self.is_scene_loaded:

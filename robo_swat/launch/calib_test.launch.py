@@ -9,6 +9,8 @@ from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 from moveit_configs_utils import MoveItConfigsBuilder
 
+#change serial_no for second camera
+#our realsense is 243222072874
 
 def generate_launch_description():
     moveit_config = MoveItConfigsBuilder(
@@ -39,23 +41,14 @@ def generate_launch_description():
             Node(
                 package='robo_swat',
                 executable='calibration_tester',
-                parameters=[
-                    moveit_config.robot_description_semantic,
-                    PathJoinSubstitution(
-                        [
-                            FindPackageShare('robo_swat'),
-                            'config',
-                            'planning_scene.yaml',
-                        ]
-                    ),
-                    PathJoinSubstitution(
-                    [
-                        FindPackageShare('robo_swat'),
-                        'config',
-                        'calib.yaml',
-                    ]
-                ),
-                ],
+                name='calib_cam1',
+                parameters=[{'cam':'cam1'}],
+            ),
+            Node(
+                package='robo_swat',
+                executable='calibration_tester',
+                name='calib_cam2',
+                parameters=[{'cam':'cam2'}],
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(
@@ -64,6 +57,28 @@ def generate_launch_description():
                     )
                 ),
                 launch_arguments={
+                    "camera_name": "cam2",
+                    "camera_namespace": "cam2",
+                    "serial_no": "_938422072082",
+                    "enable_color": "true",
+                    "enable_depth": "true",
+                    "align_depth.enable": "true",
+                    "enable_sync": "true",
+                    "pointcloud.enable": "true",
+                    "rgb_camera.color_profile": "640x480x30",
+                    "depth_module.depth_profile": "640x480x30",
+                }.items(),
+            ),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    PathJoinSubstitution(
+                        [FindPackageShare("realsense2_camera"), "launch", "rs_launch.py"]
+                    )
+                ),
+                launch_arguments={
+                    "camera_name": "cam1",
+                    "camera_namespace": "cam1",
+                    "serial_no": "_243222072874",
                     "enable_color": "true",
                     "enable_depth": "true",
                     "align_depth.enable": "true",
@@ -76,8 +91,16 @@ def generate_launch_description():
             Node(
                 package='apriltag_ros',
                 executable='apriltag_node',
-                remappings=[('image_rect','/camera/camera/color/image_raw'),('camera_info','/camera/camera/color/camera_info')],
-                parameters=[PathJoinSubstitution([FindPackageShare('robo_swat'),'config','tags.yaml'])],
+                name='apriltag_cam1',
+                remappings=[('image_rect','/cam1/cam1/color/image_raw'),('camera_info','/cam1/cam1/color/camera_info'),('detections','/cam1/detections')],
+                parameters=[PathJoinSubstitution([FindPackageShare('robo_swat'),'config','tags.yaml']),{'tag.frames':['tag_0_cam1', 'tag_1_cam1']}],
+            ),
+            Node(
+                package='apriltag_ros',
+                executable='apriltag_node',
+                name='apriltag_cam2',
+                remappings=[('image_rect','/cam2/cam2/color/image_raw'),('camera_info','/cam2/cam2/color/camera_info'),('detections','/cam2/detections')],
+                parameters=[PathJoinSubstitution([FindPackageShare('robo_swat'),'config','tags.yaml']),{'tag.frames':['tag_0_cam2', 'tag_1_cam2']}],
             ),
             # Node(
             #     package="robo_swat",
