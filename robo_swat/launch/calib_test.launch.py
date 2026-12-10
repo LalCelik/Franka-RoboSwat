@@ -68,7 +68,7 @@ def generate_launch_description():
                     "enable_depth": "true",
                     "align_depth.enable": "true",
                     "enable_sync": "true",
-                    "pointcloud.enable": "true",
+                    "pointcloud.enable": "false",
                     "rgb_camera.color_profile": "848x480x60",
                     "depth_module.depth_profile": "848x480x60",
                 }.items(),

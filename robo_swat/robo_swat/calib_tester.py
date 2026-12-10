@@ -82,10 +82,17 @@ class CalibrationTester(Node):
         # self.create_base_to_camera()
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer,self)
-        self.calib_timer = self.create_timer(0.5,self.create_base_to_camera)
+        # self.calib_timer = self.create_timer(0.5,self.create_base_to_camera)
 
         # TODO: Solve for world to camera transform based on loaded calibration and known transform to tag from world 
-    
+
+        self.num_samples = 10
+        self.cam_translations = []
+        self.cam_rotations = []
+        self.last_stamp = None
+        self.calib_timer = self.create_timer(0.1, self.create_base_to_camera)
+        
+
     def save_yaml(self,translation,rotation):
         """Write the camera pose where the interceptor loads it from."""
         data = {'/**':{'ros__parameters':{
@@ -104,12 +111,18 @@ class CalibrationTester(Node):
         ])
 
         try:
-            tf = self.tf_buffer.lookup_transform('camera_link','tag_0',rclpy.time.Time()).transform
+            tf_stamped = self.tf_buffer.lookup_transform('camera_link','tag_0',rclpy.time.Time())
         except TransformException as ex:
             self.get_logger().info(f'Waiting for tag_0: {ex}',throttle_duration_sec=2.0)
             return
 
+        stamp = (tf_stamped.header.stamp.sec, tf_stamped.header.stamp.nanosec)
+        if stamp == self.last_stamp:
+            return
+        self.last_stamp = stamp
+
         # link -> tag, straight from TF (already includes link -> optical)
+        tf = tf_stamped.transform
         cl_to_tag = concatenate_matrices(
             translation_matrix([tf.translation.x,tf.translation.y,tf.translation.z]),
             quaternion_matrix([tf.rotation.x,tf.rotation.y,tf.rotation.z,tf.rotation.w]),
@@ -121,16 +134,29 @@ class CalibrationTester(Node):
             inverse_matrix(cl_to_tag),
         )
 
-        translation = translation_from_matrix(base_to_camera)
-        rotation = quaternion_from_matrix(base_to_camera)
+        self.cam_translations.append(translation_from_matrix(base_to_camera))
+        self.cam_rotations.append(quaternion_from_matrix(base_to_camera))
+        self.get_logger().info(f'Collected {len(self.cam_translations)}/{self.num_samples} base->camera samples')
 
-        t = self.create_transform(translation, rotation)
+        if len(self.cam_translations) < self.num_samples:
+            return  
+
+        avg_translation = np.mean(self.cam_translations, axis=0)
+
+        Q = np.array(self.cam_rotations)  # shape (10, 4)
+        _, eigvecs = np.linalg.eigh(Q.T @ Q)
+        avg_rotation = eigvecs[:, -1]
+
+        t = self.create_transform(avg_translation, avg_rotation)
         self.tf_static_broadcaster.sendTransform(t)
-        self.save_yaml(translation,rotation)
+        self.save_yaml(avg_translation, avg_rotation)
         self.calib_timer.cancel()
 
-        self.get_logger().info(f'Translation: {translation}', once=True)
-        self.get_logger().info(f'rotation: {rotation}', once=True)
+        # translation = translation_from_matrix(base_to_camera)
+        # rotation = quaternion_from_matrix(base_to_camera)
+
+        self.get_logger().info(f'Translation (avg of {self.num_samples}): {avg_translation}')
+        self.get_logger().info(f'Rotation (avg of {self.num_samples}): {avg_rotation}')
 
     def create_transform(self, translation, rotation):
         t = TransformStamped()

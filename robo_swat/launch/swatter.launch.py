@@ -80,6 +80,13 @@ def generate_launch_description():
             output="screen",
     )
 
+    apriltag = Node(
+        package='apriltag_ros',
+        executable='apriltag_node',
+        remappings=[('image_rect','/camera/camera/color/image_raw'),('camera_info','/camera/camera/color/camera_info')],
+        parameters=[PathJoinSubstitution([FindPackageShare('robo_swat'),'config','tags.yaml'])],
+    )
+
     with open(os.path.join(get_package_share_directory('robo_swat'), 'config', 'servo.yaml')) as f:
         servo_yaml = yaml.safe_load(f)
             
@@ -104,6 +111,7 @@ def generate_launch_description():
             realsense,
             rviz_node,
             swatter,
-            servo_node
+            servo_node,
+            apriltag,
         ]
     )

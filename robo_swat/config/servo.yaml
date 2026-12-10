@@ -18,4 +18,5 @@ use_smoothing: true
 smoothing_filter_plugin_name: "online_signal_smoothing::ButterworthFilterPlugin"
 low_pass_filter_coeff: 1.0
 command_out_topic: /servo_traj
+monitored_planning_scene_topic: /monitored_planning_scene
 is_primary_planning_scene_monitor: false

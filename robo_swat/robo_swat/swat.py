@@ -186,14 +186,24 @@ class Swatter(Node):
         #     req.command_type = 2
         #     self.switch_client.call_async(req)
 
-        if self.switch_client.wait_for_service(timeout_sec=5.0):
-            req = ServoCommandType.Request()
-            req.command_type = 2  # POSE
-            res = await self.switch_client.call_async(req)
-            self.servo_ready = bool(res.success)
-            self.get_logger().info(f'Servo POSE mode active: {self.servo_ready}')
-        else:
-            self.get_logger().error('/servo_node/switch_command_type service unavailable')
+        while not self.servo_ready:
+            if self.switch_client.wait_for_service(timeout_sec=5.0):
+                req = ServoCommandType.Request()
+                req.command_type = 2  # POSE
+                res = await self.switch_client.call_async(req)
+                self.servo_ready = bool(res.success)
+                self.get_logger().info(f'Servo POSE mode active: {self.servo_ready}')
+            else:
+                self.get_logger().error('/servo_node/switch_command_type service unavailable')
+                
+        # if self.switch_client.wait_for_service(timeout_sec=5.0):
+        #     req = ServoCommandType.Request()
+        #     req.command_type = 2  # POSE
+        #     res = await self.switch_client.call_async(req)
+        #     self.servo_ready = bool(res.success)
+        #     self.get_logger().info(f'Servo POSE mode active: {self.servo_ready}')
+        # else:
+        #     self.get_logger().error('/servo_node/switch_command_type service unavailable')
 
     def get_ee_position(self):
         
@@ -263,8 +273,6 @@ class Swatter(Node):
     #     self.publish_servo_pose(wp)
 
     def servo_step(self):
-        if self.returning_ready:
-            return  
         now = time.perf_counter()
 
         if not hasattr(self, 'helix_start'):
@@ -287,11 +295,7 @@ class Swatter(Node):
         # SwatState.IDLE: helical motion on the ellipsoid above z = 0.2
         self.helix_t += 0.05
 
-        # Jared
-        if self.goal is None:
-            # if not path_predicted:
-            
-
+        if self.goal is None:            
             #   do moveit_servo!!!!!!!
             # remember to cancel timer in regular moveit planning
 
@@ -786,7 +790,9 @@ class Swatter(Node):
             return
 
         self.is_moving = True
+        self.servo_timer.cancel()
         self.executor.create_task(self.run_trajectory, path)
+        self.servo_timer = self.create_timer(0.01, self.servo_step) # TODO: Make timer period param
 
         # if ekf_pred is not None and wls_pred is not None:
         #     ekf_end = ekf_pred.positions[-1]
