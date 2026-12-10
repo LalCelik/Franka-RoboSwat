@@ -56,6 +56,7 @@ class MotionPlanner:
         self.srdf_params = self.node.get_parameter('robot_description_semantic').value
 
         self.ready = self.node.get_parameter('ready.positions').value
+        self.ready_swat = self.node.get_parameter('ready_swat.positions').value
         self.extended = self.node.get_parameter('extended.positions').value
         self.open = self.node.get_parameter('open.positions').value
         self.close = self.node.get_parameter('close.positions').value
@@ -189,7 +190,7 @@ class MotionPlanner:
 
         goal_msg.request.pipeline_id = 'ompl'
 
-        if name_config == 'ready' or name_config == 'extended' or name_config is None:
+        if name_config == 'ready' or name_config == 'ready_swat' or name_config == 'extended' or name_config is None:
             goal_msg.request.group_name = 'fer_arm'
         elif name_config == 'open' or name_config == 'close':
             goal_msg.request.group_name = 'hand'
@@ -373,6 +374,12 @@ class MotionPlanner:
             goal_config.header.frame_id = 'base'
             goal_config.name = self.arm_joints
             goal_config.position = self.ready
+        elif named_config == 'ready_swat':
+            goal_config = JointState()
+            goal_config.header.stamp = stamp
+            goal_config.header.frame_id = 'base'
+            goal_config.name = self.arm_joints
+            goal_config.position = self.ready_swat
 
         elif named_config == 'extended':
             goal_config.header.stamp = stamp

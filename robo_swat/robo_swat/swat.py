@@ -23,6 +23,7 @@ from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from moveit_msgs.srv import ServoCommandType
 import time
 from trajectory_msgs.msg import JointTrajectory
+from sensor_msgs.msg import JointState
 
 
 import numpy as np
@@ -93,7 +94,8 @@ class Swatter(Node):
         self.detector = Detector()
         self.detected_pt = []
         self.last_point = None
-        self.ee_quat = [0.924,-0.383,0.0,0.0]
+        self.ee_quat = [0.926, 0.377, 0.008, 0.010]
+        # self.ee_quat = [0.924,-0.383,0.0,0.0]
 
         #  TODO: Make param
         self._session_timeout = 2.0
@@ -139,7 +141,6 @@ class Swatter(Node):
         self.is_scene_loaded = False
         self.startup_timer = self.create_timer(1.0, self.startup, callback_group=self.callback_group)
         self.is_moving = False
-
         self.time_debug_arr = []
 
         #timing error
@@ -173,6 +174,7 @@ class Swatter(Node):
         self.intercept_target = None   # 3D intercept point on/inside ellipsoid
         self.helix_t = 0.0             # phase/time parameter for helical IDLE motion
         self.cmd = None
+        self.y_plane = 0.0
 
     async def startup(self):
         '''Runs once, one second after the node starts'''
@@ -206,7 +208,19 @@ class Swatter(Node):
         #     self.get_logger().info(f'Servo POSE mode active: {self.servo_ready}')
         # else:
         #     self.get_logger().error('/servo_node/switch_command_type service unavailable')
-
+    
+    async def default_state(self, path):
+        start = JointState()
+        start.name = ['fer_joint1','fer_joint2','fer_joint3','fer_joint4','fer_joint5','fer_joint6','fer_joint7','fer_finger_joint1','fer_finger_joint2']
+        try:
+            goal_traj = await self.motion_interface.plan(start=start,goal=self.goal,cartesian=False)
+        except Exception as e:
+            self.get_logger().error(f'Motion failed: {e}')
+        finally:
+            self.is_moving = False
+            self.goal = None
+            self.helix_start = time.perf_counter()
+    
     def get_ee_position(self):
         
         t = self.tf_buffer.lookup_transform('base','fer_link8',rclpy.time.Time())
@@ -342,6 +356,19 @@ class Swatter(Node):
         t.transform.rotation.w = float(self.camera_link_orientation[3])
         self.tf_static_broadcaster.sendTransform(t)
 
+    def find_plane_intersection(self, path):
+        tolerance = 0.1
+        intersection = None
+        for i in range(len(path)):
+            if (math.isclose(path[i].pose.position.y, self.y_plane, rel_tol=0.0, abs_tol=tolerance)):
+                # Get interception point
+                self.get_logger().info('Foound a point close to y=0 plane on the y_planepath')
+                position = path[i].pose.position
+
+                intersection = np.array([position.x, position.y, position.z])
+                break
+        return intersection
+
     def find_ellipsoid_intersection(self, path):
         """
         Find the first point where the predicted ball trajectory
@@ -427,7 +454,8 @@ class Swatter(Node):
             ("before interceptor", time.perf_counter())
         )
 
-        intersection = self.find_ellipsoid_intersection(msg)
+        # intersection = self.find_ellipsoid_intersection(msg)
+        intersection = self.find_plane_intersection(msg.poses)
 
         if intersection is None:
 
@@ -442,13 +470,16 @@ class Swatter(Node):
         self.goal.position.x = float(intersection[0])
         self.goal.position.y = float(intersection[1])
         # self.goal.position.z = max(float(intersection[2]), 0.2) - 0.05
-        self.goal.position.z = max(float(intersection[2]), 0.2)
+        self.goal.position.z = min(max(float(intersection[2]), 0.2), 0.590)
 
-        self.goal.orientation.x = 0.924
-        self.goal.orientation.y = -0.383
-        self.goal.orientation.z = 0.0
-        self.goal.orientation.w = 0.0
-
+        # self.goal.orientation.x = 0.924
+        # self.goal.orientation.y = -0.383
+        # self.goal.orientation.z = 0.0
+        # self.goal.orientation.w = 0.0
+        self.goal.orientation.x = 0.926
+        self.goal.orientation.y = 0.377
+        self.goal.orientation.z = 0.008
+        self.goal.orientation.w = 0.010
 
         self.get_logger().info(
             "Ball enters ellipsoid. Planning interception!"
@@ -500,7 +531,8 @@ class Swatter(Node):
 
         #return to ready position
         time.sleep(0.5)
-        await self.motion_interface.move_to_named_config("ready")
+        # await self.motion_interface.move_to_named_config("ready")
+        await self.motion_interface.move_to_named_config("ready_swat")
         self.goal = None
 
     def info_callback(self, img):

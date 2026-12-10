@@ -37,6 +37,7 @@ class MotionPlanningInterface:
         self.node = node
         self.declare_parameters()
         self.ready = self.node.get_parameter('ready.positions').value
+        self.ready_swat = self.node.get_parameter('ready_swat.positions').value
         self.extended = self.node.get_parameter('extended.positions').value
         self.open = self.node.get_parameter('open.positions').value
         self.close = self.node.get_parameter('close.positions').value
@@ -54,7 +55,7 @@ class MotionPlanningInterface:
 
     def declare_parameters(self):
         """Declare necessary ROS2 parameters."""
-        for config in ['ready', 'extended', 'open', 'close']:
+        for config in ['ready','ready_swat', 'extended', 'open', 'close']:
             self.node.declare_parameter(f'{config}.group_name', '')
             self.node.declare_parameter(f'{config}.names', [''])
             self.node.declare_parameter(f'{config}.positions', [0.0])
@@ -88,6 +89,10 @@ class MotionPlanningInterface:
     async def go_to_ready(self):
         """Move to ready position."""
         await self.move_to_named_config('ready')
+
+    async def go_to_ready_swat(self):
+        """Move to ready position."""
+        await self.move_to_named_config('ready_swat')
 
     async def go_to_extended(self):
         """Move to extended position."""

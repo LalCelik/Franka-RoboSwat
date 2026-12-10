@@ -29,9 +29,13 @@ class Detector:
         #narrower range
         lower_blue = np.array([95, 130, 70])
         upper_blue = np.array([125, 255, 255])
+        lower_green = np.array([35,100,80])
+        upper_green = np.array([55,255,255])
 
         # mask to only get orange colors
-        mask = cv2.inRange(hsv, lower_blue, upper_blue)
+        mask_blue = cv2.inRange(hsv, lower_blue, upper_blue)
+        mask_green = cv2.inRange(hsv, lower_green, upper_green)
+        mask = cv2.bitwise_or(mask_blue, mask_green)
 
         # bitwise mask and orig image
         res = cv2.bitwise_and(images,images, mask = mask)

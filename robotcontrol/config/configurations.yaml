@@ -4,6 +4,10 @@
       group_name: "fer_arm"
       names: ["fer_joint1", "fer_joint2", "fer_joint3", "fer_joint4", "fer_joint5", "fer_joint6", "fer_joint7"]
       positions: [0.0, -0.7853981633974483, 0.0, -2.356194490192345, 0.0, 1.5707963267948966, 0.7853981633974483]
+    ready_swat:
+      group_name: "fer_arm"
+      names: ["fer_joint1", "fer_joint2", "fer_joint3", "fer_joint4", "fer_joint5", "fer_joint6", "fer_joint7"]
+      positions: [0.002350314574642924,-0.8004016972799689,0.009215065815291667,-2.3461905424631224,-0.006083740262334197,1.5683370299604196,-0.7640025301095511]
     extended:
       group_name: "fer_arm"
       names: ["fer_joint1", "fer_joint2", "fer_joint3", "fer_joint4", "fer_joint5", "fer_joint6", "fer_joint7"]
