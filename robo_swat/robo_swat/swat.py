@@ -127,21 +127,6 @@ class Swatter(Node):
         self.is_scene_loaded = True
         self.get_logger().info('Scene loaded')
 
-    # def base_to_camera(self):
-    #     """Broadcast a static transform from the base to the camera_link"""
-    #     t = TransformStamped()
-    #     t.header.stamp = self.get_clock().now().to_msg()
-    #     t.header.frame_id = 'base'
-    #     t.child_frame_id = 'camera_link'
-    #     t.transform.translation.x = float(self.camera_link_position[0])
-    #     t.transform.translation.y = float(self.camera_link_position[1])
-    #     t.transform.translation.z = float(self.camera_link_position[2])
-    #     t.transform.rotation.x = float(self.camera_link_orientation[0])
-    #     t.transform.rotation.y = float(self.camera_link_orientation[1])
-    #     t.transform.rotation.z = float(self.camera_link_orientation[2])
-    #     t.transform.rotation.w = float(self.camera_link_orientation[3])
-    #     self.tf_static_broadcaster.sendTransform(t)
-
     def base_to_camera(self):
         """Broadcast a static transform from the base to each camera_link"""
         ts = []
