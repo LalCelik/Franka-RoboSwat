@@ -93,6 +93,7 @@ class Swatter(Node):
         self.detector = Detector()
         self.detected_pt = []
         self.last_point = None
+        self.ee_quat = [0.924,-0.383,0.0,0.0]
 
         #  TODO: Make param
         self._session_timeout = 2.0
@@ -192,6 +193,7 @@ class Swatter(Node):
                 req.command_type = 2  # POSE
                 res = await self.switch_client.call_async(req)
                 self.servo_ready = bool(res.success)
+                self.helix_start = time.perf_counter()
                 self.get_logger().info(f'Servo POSE mode active: {self.servo_ready}')
             else:
                 self.get_logger().error('/servo_node/switch_command_type service unavailable')
@@ -210,11 +212,24 @@ class Swatter(Node):
         t = self.tf_buffer.lookup_transform('base','fer_link8',rclpy.time.Time())
         p = t.transform.translation
         r = t.transform.rotation
-        if not hasattr(self,'ee_quat'):
-            self.ee_quat = [r.x,r.y,r.z,r.w]
+
+        # self.ee_quat = [0.924,-0.383,0.0,0.0]
+        
+        # if not hasattr(self,'ee_quat'):
+        #     self.ee_quat = [r.x,r.y,r.z,r.w]
         return np.array([p.x,p.y,p.z])
 
+    # def relay_traj(self,msg):
+
+    #     msg.header.stamp.sec = 0
+    #     msg.header.stamp.nanosec = 0
+    #     for p in msg.points:
+    #         p.velocities = [0.0]*len(p.velocities)
+    #     self.traj_out.publish(msg)
+
     def relay_traj(self,msg):
+        if self.goal is not None or self.is_moving:
+            return
 
         msg.header.stamp.sec = 0
         msg.header.stamp.nanosec = 0
@@ -245,8 +260,10 @@ class Swatter(Node):
         # y = self.wls.buffer[self.min_frames_init_guess - 1][1][1]
         # z = self.wls.buffer[self.min_frames_init_guess - 1][1][2]
 
-        c = self.ellipsoid_center + np.array([0.0, 0.0, 0.590])
-        # c = np.array([0.307,0.0,0.590])
+        # c = self.ellipsoid_center + np.array([0.0, 0.0, 0.50])
+        
+        # Ready position
+        c = np.array([0.307,0.0,0.590])
         return c+np.array([0.0,0.08*math.sin(2.0*t),0.05*math.sin(1.2*t)])
         # return [x,y,z]
     
@@ -760,6 +777,8 @@ class Swatter(Node):
             self.get_logger().error(f'Motion failed: {e}')
         finally:
             self.is_moving = False
+            self.goal = None
+            self.helix_start = time.perf_counter()
 
     def publish_trajectories(self):
         """Roll out and publish both EKF and WLS trajectory predictions."""
