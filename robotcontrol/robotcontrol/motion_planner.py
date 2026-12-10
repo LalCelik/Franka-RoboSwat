@@ -145,7 +145,7 @@ class MotionPlanner:
         # Setting up the Working Parameters
         goal_msg.request.workspace_parameters.header.stamp = self.node.get_clock().now().to_msg()
         goal_msg.request.workspace_parameters.header.frame_id = 'base'
-        goal_msg.planning_options.plan_only = True
+        goal_msg.planning_options.plan_only = False
 
         goal_msg.request.workspace_parameters.min_corner.x = -1.0
         goal_msg.request.workspace_parameters.min_corner.y = -1.0

@@ -10,7 +10,7 @@ source ~/ws/franka/install/setup.bash
 
 Open terminal window: ros2 launch franka_fer_moveit_config demo.launch.py
 
-Open another terminal window: pkill -9 rviz
+Open another terminal window: pkill -9 rvizunch franka_fer_moveit_config demo.launch.py
 
 Open another terminal window: ros2 launch robo_swat interceptor.launch.py
 

@@ -22,6 +22,7 @@ from tf2_ros.static_transform_broadcaster import StaticTransformBroadcaster
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from moveit_msgs.srv import ServoCommandType
 import time
+from trajectory_msgs.msg import JointTrajectory
 
 
 import numpy as np
@@ -32,6 +33,7 @@ from enum import Enum
 class SwatState(Enum):
     IDLE = 0
     MOVING = 1
+    RETURNING = 2
 
 
 class Swatter(Node):
@@ -139,6 +141,10 @@ class Swatter(Node):
 
         self.time_debug_arr = []
 
+        #timing error
+        self.traj_out = self.create_publisher(JointTrajectory,'/fer_arm_controller/joint_trajectory',10)
+        self.traj_in = self.create_subscription(JointTrajectory,'/servo_traj',self.relay_traj,10)
+
         # self.waypoints = [
         #     np.array([0.307,0.05,0.590]),
         #     np.array([0.307,0.035,0.625]),
@@ -190,6 +196,7 @@ class Swatter(Node):
             self.get_logger().error('/servo_node/switch_command_type service unavailable')
 
     def get_ee_position(self):
+        
         t = self.tf_buffer.lookup_transform('base','fer_link8',rclpy.time.Time())
         p = t.transform.translation
         r = t.transform.rotation
@@ -197,10 +204,19 @@ class Swatter(Node):
             self.ee_quat = [r.x,r.y,r.z,r.w]
         return np.array([p.x,p.y,p.z])
 
+    def relay_traj(self,msg):
+
+        msg.header.stamp.sec = 0
+        msg.header.stamp.nanosec = 0
+        for p in msg.points:
+            p.velocities = [0.0]*len(p.velocities)
+        self.traj_out.publish(msg)
+
     def publish_servo_pose(self,position):
         msg = PoseStamped()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = 'base'
+        
         msg.pose.position.x = float(position[0])
         msg.pose.position.y = float(position[1])
         msg.pose.position.z = float(position[2])
@@ -247,7 +263,8 @@ class Swatter(Node):
     #     self.publish_servo_pose(wp)
 
     def servo_step(self):
-
+        if self.returning_ready:
+            return  
         now = time.perf_counter()
 
         if not hasattr(self, 'helix_start'):
@@ -258,8 +275,8 @@ class Swatter(Node):
         if not self.servo_ready or not self.is_scene_loaded:
             return
         
-        if self.is_moving:
-            return
+        # if self.is_moving:
+        #     return
 
         now = self.get_clock().now().nanoseconds * 1e-9
         try:
@@ -267,50 +284,28 @@ class Swatter(Node):
         except Exception:
             return
 
-        if self.state == SwatState.MOVING:
-            if now - self.last_seen > self._session_timeout:
-                self.state = SwatState.IDLE
-                self.intercept_target = None
-                self.hold_pose = None
-                self.trajectory_published = False
-                self.wls.reset()
-                return
-
-            if self.intercept_target is not None:
-                self.publish_servo_pose(self.intercept_target)
-            else:
-                # 1st frame detected, waiting for WLS min_frames: hold current pose
-                # TODO: Vankley and Jared's initial guess code will go here?
-                if self.hold_pose is None:
-                    self.hold_pose = ee
-                self.publish_servo_pose(self.hold_pose)
-            return
-
         # SwatState.IDLE: helical motion on the ellipsoid above z = 0.2
         self.helix_t += 0.05
 
-        # target = np.array(self.compute_helix_point(self.helix_t), dtype=float)
+        # Jared
+        if self.goal is None:
+            # if not path_predicted:
+            
 
-        # step = target - ee
-        # n = np.linalg.norm(step)
+            #   do moveit_servo!!!!!!!
+            # remember to cancel timer in regular moveit planning
 
-        # max_step = 0.005  # 5 mm per servo update
-
-        # if n > max_step:
-        #     target = ee + step / n * max_step
-
-        # self.publish_servo_pose(target)
-
-        target = self.compute_helix_point(self.helix_t)
-        if self.cmd is None or np.linalg.norm(self.cmd-ee) > 0.05:
-            self.cmd = ee
-        step = target-self.cmd
-        n = np.linalg.norm(step)
-        if n > 0.1:
-            target = self.cmd+step/n*0.01
-        self.cmd = target
-        self.publish_servo_pose(target)
-
+            target = self.compute_helix_point(self.helix_t)
+            if self.cmd is None or np.linalg.norm(self.cmd-ee) > 0.05:
+                self.cmd = ee
+            step = target-self.cmd
+            n = np.linalg.norm(step)
+            max_step = 0.1
+            if n > max_step:
+                target = self.cmd+step/n * max_step
+            self.cmd = target
+            self.publish_servo_pose(target)
+    
     def base_to_camera(self):
         """Broadcast a static transform from the base to the camera_link"""
         t = TransformStamped()
@@ -433,43 +428,6 @@ class Swatter(Node):
         self.goal.orientation.z = 0.0
         self.goal.orientation.w = 0.0
 
-        # Vector from ellipsoid center to interception point
-        # n = intersection - self.ellipsoid_center
-        # n /= np.linalg.norm(n)
-
-        # # Align local X axis with n
-        # tool_axis = np.array([1.0, 0.0, 0.0])
-
-        # cross = np.cross(tool_axis, n)
-        # dot = np.dot(tool_axis, n)
-
-        # q_align = np.array([
-        #     cross[0],
-        #     cross[1],
-        #     cross[2],
-        #     1.0 + dot
-        # ])
-        # q_align /= np.linalg.norm(q_align)
-
-        # # Apply 90 degree rotation around local Y
-        # q_rot = np.array([0.0, np.sin(np.pi/4), 0.0, np.cos(np.pi/4)])
-
-        # q_final = (R.from_quat(q_align) * R.from_quat(q_rot)).as_quat()
-
-        # self.goal.orientation.x = q_final[0]
-        # self.goal.orientation.y = q_final[1]
-        # self.goal.orientation.z = q_final[2]
-        # self.goal.orientation.w = q_final[3]
-
-        # -------
-
-        # yaw = math.atan2(self.ellipsoid_center[1] - intersection[1], self.ellipsoid_center[0] - intersection[0])
-
-        # self.goal.orientation.x = math.cos(yaw/2)
-        # self.goal.orientation.y = math.sin(yaw/2)
-        # self.goal.orientation.z = 0.0
-        # self.goal.orientation.w = 0.0
-
 
         self.get_logger().info(
             "Ball enters ellipsoid. Planning interception!"
@@ -520,8 +478,9 @@ class Swatter(Node):
             )
 
         #return to ready position
-        # time.sleep(0.5)
-        # await self.motion_interface.move_to_named_config("ready")
+        time.sleep(0.5)
+        await self.motion_interface.move_to_named_config("ready")
+        self.goal = None
 
     def info_callback(self, img):
         '''Recieve the camera information'''
@@ -594,10 +553,6 @@ class Swatter(Node):
         Y = ray[1]/ray[2] * depth
         Z = depth
 
-        # X = ray[0] * depth
-        # Y = ray[1] * depth
-        # Z = depth
-
         return X, Y, Z
 
     def convert_image(self, current_time):
@@ -635,10 +590,10 @@ class Swatter(Node):
         x, y, z = point
 
         # the time the last frame was detected
-        # if (self._last_detection_time is not None
-        #                 and current_time - self._last_detection_time > self._session_timeout):
-        #     self.trajectory_published = False
-        #     self.wls.reset()
+        if (self._last_detection_time is not None
+                        and current_time - self._last_detection_time > self._session_timeout):
+            self.trajectory_published = False
+            self.wls.reset()
 
         if (self._last_detection_time is not None
                         and current_time - self._last_detection_time > self._session_timeout):
@@ -815,7 +770,7 @@ class Swatter(Node):
         #     ns='ball_trajectory_ekf',
         #     color_rgba=(0.0, 0.8, 1.0, 1.0),  # Cyan for EKF
         # )
-        path =self._publish_prediction(
+        path = self._publish_prediction(
             wls_pred,
             self.wls_marker_pub,
             self.wls_path_pub,
