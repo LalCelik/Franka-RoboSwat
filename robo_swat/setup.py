@@ -27,9 +27,9 @@ setup(
     package_data={'': ['py.typed']},
     install_requires=['setuptools'],
     zip_safe=True,
-    maintainer='danishgalebotswe',
-    maintainer_email='danishgalebotswe2026@u.northwestern.edu',
-    description='TODO: Package description',
+    maintainer='danishgalebotswe, jarmibe7, LalCelik, vankleyyi',
+    maintainer_email='danishgalebotswe2026@u.northwestern.edu, jaredberry2026@u.northwestern.edu, zeynepcelikbilek2027@u.northwestern.edu, hsuan-huiyi2028@u.northwestern.edu',
+    description='RoboSWAT: A ROS2 package for a robotic system that tracks and intercepts thrown objects using computer vision and motion planning.',
     license='Apache-2.0',
     extras_require={
         'test': [
