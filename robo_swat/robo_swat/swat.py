@@ -29,12 +29,76 @@ import math
 from enum import Enum
 
 class SwatState(Enum):
+    """
+    SwatState represents the current state of the swatter robot.
+
+    IDLE: The robot is in a wandering state, waiting for an intercept point to 
+    be received.
+
+    MOVING: The robot is actively moving towards an intercept point.
+
+    RETURNING: The robot is returning to its default position for wandering 
+    after an interception attempt.
+    """
     IDLE = 0
     MOVING = 1
     RETURNING = 2
 
 
 class Swatter(Node):
+    """
+    Swatter is a ROS2 node that detects a ball in 3D space using RGB and depth 
+    images, estimates its trajectory, and commands a robotic arm to intercept 
+    the ball. It uses a helical motion pattern when idle and switches to 
+    trajectory following when a ball is detected. The node also publishes 
+    visualization markers for the predicted trajectory and detected points.
+
+    Publishers:
+        - /ball_trajectory/wls: Publishes the predicted trajectory using WLS.
+        - /ball_trajectory/wls_path: Publishes the predicted trajectory as a 
+          nav_msgs/Path message.
+        - /projectile/world_points: Publishes detected ball points in the world
+          frame.
+        - /ball_trajectory/wls_points: Publishes detected ball points in the
+            world frame as a Marker SPHERE_LIST.
+        - /projectile/image: Publishes the processed image with detected ball.
+        - /projectile/points: Publishes the detected ball points as PointStamped.
+        - /ball_trajectory: Publishes the predicted trajectory as a Marker LINE_STRIP.
+        - /projectile/detected_points_marker: Publishes the detected ball points as a 
+          Marker SPHERE_LIST.
+        - /fer_arm_controller/joint_trajectory: Publishes the joint trajectory for the 
+          robotic arm.
+        - /servo_node/pose_target_cmds: Publishes the target pose for the robotic arm in
+          servo mode.
+    
+        
+    Subscribers:
+        - /camera/camera/color/image_raw: Subscribes to the RGB image stream.
+        - /camera/camera/aligned_depth_to_color/image_raw: Subscribes to the 
+          aligned depth image stream.
+        - /camera/camera/color/camera_info: Subscribes to the camera info 
+          topic for intrinsic parameters.
+        - /servo_traj: Subscribes to the joint trajectory commands for the 
+          robotic arm.
+        
+
+    Parameters:
+        - ellipsoid_center: The center of the interception ellipsoid in the               !!!! Not using ellipsoid anymore but should we keep it?
+          robot base frame.
+        - ellipsoid_axes: The axes lengths of the interception ellipsoid in the
+          robot base frame.
+        - camera_link_position: The position of the camera_link frame relative to
+            the robot base frame.
+        - camera_link_orientation: The orientation of the camera_link frame
+            relative to the robot base frame.
+        
+
+    Clients:
+        - /servo_node/switch_command_type: Service client to switch the servo 
+          command type.
+        
+    
+    """
     def __init__(self):
         super().__init__("swatter")
 
@@ -154,7 +218,11 @@ class Swatter(Node):
         self.y_plane = 0.0
 
     async def startup(self):
-        '''Runs once, one second after the node starts'''
+        '''
+        Runs once, one second after the node starts
+        
+        Loads the scene and switches the servo to POSE mode
+        '''
         self.startup_timer.cancel()
         await self.motion_interface.scene.load_scene()
         self.is_scene_loaded = True
@@ -178,7 +246,10 @@ class Swatter(Node):
                 self.get_logger().error('/servo_node/switch_command_type service unavailable')
                 
     
-    async def default_state(self, path):
+    async def default_state(self, path):  # should this be deleted it is not called anywhere
+        """
+        
+        """
         start = JointState()
         start.name = ['fer_joint1','fer_joint2','fer_joint3','fer_joint4','fer_joint5','fer_joint6','fer_joint7','fer_finger_joint1','fer_finger_joint2']
         try:
@@ -191,7 +262,9 @@ class Swatter(Node):
             self.helix_start = time.perf_counter()
     
     def get_ee_position(self):
-        
+        """
+        Get the current end-effector position in the robot base frame using TF2.
+        """
         t = self.tf_buffer.lookup_transform('base','fer_link8',rclpy.time.Time())
         p = t.transform.translation
         r = t.transform.rotation
@@ -203,6 +276,12 @@ class Swatter(Node):
         return np.array([p.x,p.y,p.z])
 
     def relay_traj(self,msg):
+        """
+        Relay/publish the incoming joint trajectory message to the output topic if the robot is not currently executing a goal or moving.
+
+        Args:
+            msg (JointTrajectory): The incoming joint trajectory message to be relayed.
+        """
         if self.goal is not None or self.is_moving:
             return
 
@@ -860,7 +939,7 @@ class Swatter(Node):
 
 def main(args=None):
     """
-    Run the picker node.
+    Run the swatter node.
 
     Args:
         args (list[str], optional): Command-line arguments passed to rclpy.
