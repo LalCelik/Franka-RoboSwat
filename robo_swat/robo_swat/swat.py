@@ -1,18 +1,17 @@
 import rclpy
 from rclpy.node import Node
 
-from sensor_msgs.msg import CameraInfo, Image
+from sensor_msgs.msg import CameraInfo, Image, JointState
 from builtin_interfaces.msg import Time
 from image_geometry import PinholeCameraModel
 from cv_bridge import CvBridge
 from visualization_msgs.msg import Marker
-from geometry_msgs.msg import Point, PointStamped, Pose
 from robo_swat.detector import Detector
 from robo_swat.trajectory_estimators import WLSTrajectoryEstimator
-from geometry_msgs.msg import TransformStamped, PoseStamped
+from geometry_msgs.msg import TransformStamped, PoseStamped, Point, PointStamped, Pose
 from nav_msgs.msg import Path
 from tf2_ros import TransformBroadcaster,Buffer,TransformListener
-import tf2_geometry_msgs
+import tf2_geometry_msgs # noqa: F401
 import message_filters
 from builtin_interfaces.msg import Duration
 from collections import deque
@@ -22,7 +21,6 @@ from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from moveit_msgs.srv import ServoCommandType
 import time
 from trajectory_msgs.msg import JointTrajectory
-from sensor_msgs.msg import JointState
 
 
 import numpy as np
@@ -51,9 +49,6 @@ class Swatter(Node):
         self.tf_listener = TransformListener(self.tf_buffer,self)
 
         self.cam_info_sub = self.create_subscription(CameraInfo, "/camera/camera/color/camera_info", self.info_callback, 10)
-
-        # self.create_subscription(Image,'/camera/camera/color/image_raw',self.rgb_callback,10)
-        # self.depth_sub = self.create_subscription(Image, "/camera/camera/aligned_depth_to_color/image_raw", self.depth_callback,10,)
 
         rgb_sub = message_filters.Subscriber(self,Image,'/camera/camera/color/image_raw')
         depth_sub = message_filters.Subscriber(self,Image,'/camera/camera/aligned_depth_to_color/image_raw')
@@ -144,21 +139,6 @@ class Swatter(Node):
         self.traj_out = self.create_publisher(JointTrajectory,'/fer_arm_controller/joint_trajectory',10)
         self.traj_in = self.create_subscription(JointTrajectory,'/servo_traj',self.relay_traj,10)
 
-        # self.waypoints = [
-        #     np.array([0.307,0.05,0.590]),
-        #     np.array([0.307,0.035,0.625]),
-        #     np.array([0.307,0.0,0.640]),
-        #     np.array([0.307,-0.035,0.625]),
-        #     np.array([0.307,-0.05,0.590]),
-        #     np.array([0.307,-0.035,0.555]),
-        #     np.array([0.307,0.0,0.540]),
-        #     np.array([0.307,0.035,0.555]),
-        # ]
-
-        # self.wp_index = 0
-        # self.wandering = False
-        # self.declare_parameter('wander',False)
-        # self.stop_count = 0
         self.last_seen = 0.0
         self.pose_pub = self.create_publisher(PoseStamped,'/servo_node/pose_target_cmds',10)
         self.switch_client = self.create_client(ServoCommandType,'/servo_node/switch_command_type')
@@ -197,14 +177,6 @@ class Swatter(Node):
             else:
                 self.get_logger().error('/servo_node/switch_command_type service unavailable')
                 
-        # if self.switch_client.wait_for_service(timeout_sec=5.0):
-        #     req = ServoCommandType.Request()
-        #     req.command_type = 2  # POSE
-        #     res = await self.switch_client.call_async(req)
-        #     self.servo_ready = bool(res.success)
-        #     self.get_logger().info(f'Servo POSE mode active: {self.servo_ready}')
-        # else:
-        #     self.get_logger().error('/servo_node/switch_command_type service unavailable')
     
     async def default_state(self, path):
         start = JointState()
@@ -229,14 +201,6 @@ class Swatter(Node):
         # if not hasattr(self,'ee_quat'):
         #     self.ee_quat = [r.x,r.y,r.z,r.w]
         return np.array([p.x,p.y,p.z])
-
-    # def relay_traj(self,msg):
-
-    #     msg.header.stamp.sec = 0
-    #     msg.header.stamp.nanosec = 0
-    #     for p in msg.points:
-    #         p.velocities = [0.0]*len(p.velocities)
-    #     self.traj_out.publish(msg)
 
     def relay_traj(self,msg):
         if self.goal is not None or self.is_moving:
@@ -264,41 +228,18 @@ class Swatter(Node):
 
 
     def compute_helix_point(self, t: float) -> np.ndarray:
-        # if len(self.wls.buffer) < self.min_frames_init_guess:
-        #     return self.get_ee_position()
-        
-        # x = self.wls.buffer[self.min_frames_init_guess - 1][1][0]
-        # y = self.wls.buffer[self.min_frames_init_guess - 1][1][1]
-        # z = self.wls.buffer[self.min_frames_init_guess - 1][1][2]
-
-        # c = self.ellipsoid_center + np.array([0.0, 0.0, 0.50])
+        """
+        Compute a point on a helical trajectery for the wandering motion of the robot
+        Args:
+            t (float): Time parameter for the helix computation
+        Returns:
+            np.ndarray: A 3D point on the helix
+        """
         
         # Ready position
         c = np.array([0.307,0.0,0.590])
         return c+np.array([0.0,0.08*math.sin(2.0*t),0.05*math.sin(1.2*t)])
         # return [x,y,z]
-    
-
-    # def servo_step(self):
-    #     # if not self.get_parameter('wander').value:
-    #     #     return
-    #     now = self.get_clock().now().nanoseconds*1e-9
-    #     try:
-    #         ee = self.get_ee_position()
-    #     except Exception:
-    #         return
-    #     if not self.wandering:
-    #         if self.stop_count > 0:
-    #             self.stop_count -= 1
-    #             self.publish_servo_pose(ee)
-    #         elif not self.is_moving and now - self.last_seen > 2.0:
-    #             self.wandering = True
-    #         return
-    #     wp = self.waypoints[self.wp_index]
-    #     if np.linalg.norm(wp-ee) < 0.03:
-    #         self.wp_index = (self.wp_index+1)%len(self.waypoints)
-    #         wp = self.waypoints[self.wp_index]
-    #     self.publish_servo_pose(wp)
 
     def servo_step(self):
         now = time.perf_counter()
