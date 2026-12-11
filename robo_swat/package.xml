@@ -5,6 +5,9 @@
   <version>0.0.0</version>
   <description>TODO: Package description</description>
   <maintainer email="danishgalebotswe2026@u.northwestern.edu">danishgalebotswe</maintainer>
+  <maintainer email="jaredberry2026@u.northwestern.edu">jarmibe7</maintainer>
+  <maintainer email="zeynepcelikbilek2027@u.northwestern.edu">LalCelik</maintainer>
+  <maintainer email="hsuan-huiyi2028@u.northwestern.edu">vankleyyi</maintainer>
   <license>Apache-2.0</license>
 
   <test_depend>ament_copyright</test_depend>
