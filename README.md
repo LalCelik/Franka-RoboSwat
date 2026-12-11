@@ -18,8 +18,11 @@ A software stack designed for a Franka that turns it into a baseball batting rob
 3. For calibration, run `ros2 launch robo_swat calibrator.launch.py`. This will populate the `camera_link_params.yaml` file with the correct transform from the Franka base (world frame) to the RealSense's camera_color_optical_frame. Copy the contents of this file in your `share` directory to the one in your `src/` directory.
 4. Use `ros2 launch robo_swat swat.launch.py` to start the batting bot. Rviz will open.
 5. Here is a video of the demo running in Rviz:
+
 https://github.com/user-attachments/assets/2edc0f4b-59a0-4c39-b886-ded35a415164
+
 6. Here is a video of the demo running in the real world:
+
 https://github.com/user-attachments/assets/bb3bcab0-d39e-4451-8dbc-6d4b38740c51
 
 ## Software Architecture
