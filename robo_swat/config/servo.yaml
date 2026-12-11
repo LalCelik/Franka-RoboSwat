@@ -1,0 +1,22 @@
+move_group_name: fer_arm
+command_in_type: speed_units
+command_out_topic: /fer_arm_controller/joint_trajectory
+command_out_type: trajectory_msgs/JointTrajectory
+publish_period: 0.01
+check_collisions: true
+# Keep command timeout > swat.py timer period (0.01s or 0.02s)
+incoming_command_timeout: 0.1
+# Velocity scaling (1.0 = 100% of joint limits)
+override_velocity_scaling_factor: 1.0
+scale:
+  linear: 1.7       # m/s
+  rotational: 2.5   # rad/s
+  joint: 2.175
+
+# Smoothing filter (enforces joint velocity/accel limits smoothly at high speed)
+use_smoothing: true
+smoothing_filter_plugin_name: "online_signal_smoothing::ButterworthFilterPlugin"
+low_pass_filter_coeff: 1.0
+command_out_topic: /servo_traj
+monitored_planning_scene_topic: /monitored_planning_scene
+is_primary_planning_scene_monitor: false

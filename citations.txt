@@ -4,3 +4,7 @@
     - Used Claude for help with integration test syntax.
 [3] https://stackoverflow.com/questions/9539921/how-do-i-define-a-function-with-optional-arguments
     - Python syntax help
+[4] https://docs.ros.org/en/rolling/p/moveit_msgs/
+    - Moveit message and service type check
+[5] https://moveit.picknik.ai/main/doc/examples/realtime_servo/realtime_servo_tutorial.html
+    - MoveIt Servo documentation

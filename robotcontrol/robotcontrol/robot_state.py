@@ -86,18 +86,13 @@ class RobotState:
             pose (PoseStamped[]): Pose of each link requested
 
         """
-        self.node.get_logger().info(f'joint_states: {self.joint_state}')
         request = GetPositionFK.Request()
-
-        self.node.get_logger().info(f'joint_state: {self.joint_state}')
 
         if joint_states is not None:
             request.robot_state.joint_state = joint_states
-            self.node.get_logger().info(f'joint_states type: {type(joint_states)}')
         else:
             request.robot_state.joint_state = self.joint_state
             self.node.get_logger().info('Config is none, using current joint states: ')
-            self.node.get_logger().info(f'{self.joint_state}')
             joint_states = self.joint_state
 
         request.header.frame_id = joint_states.header.frame_id

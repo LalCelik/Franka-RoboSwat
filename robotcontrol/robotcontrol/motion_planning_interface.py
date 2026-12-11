@@ -37,6 +37,7 @@ class MotionPlanningInterface:
         self.node = node
         self.declare_parameters()
         self.ready = self.node.get_parameter('ready.positions').value
+        self.ready_swat = self.node.get_parameter('ready_swat.positions').value
         self.extended = self.node.get_parameter('extended.positions').value
         self.open = self.node.get_parameter('open.positions').value
         self.close = self.node.get_parameter('close.positions').value
@@ -54,7 +55,7 @@ class MotionPlanningInterface:
 
     def declare_parameters(self):
         """Declare necessary ROS2 parameters."""
-        for config in ['ready', 'extended', 'open', 'close']:
+        for config in ['ready', 'ready_swat', 'extended', 'open', 'close']:
             self.node.declare_parameter(f'{config}.group_name', '')
             self.node.declare_parameter(f'{config}.names', [''])
             self.node.declare_parameter(f'{config}.positions', [0.0])
@@ -70,7 +71,6 @@ class MotionPlanningInterface:
     async def move_to_named_config(self, name):
         """Execute named trajectory, and wait until  execution is done."""
         start_pose = (await self.get_fk(config=None))[-1].pose
-        self.node.get_logger().info(f'Start_pose: {start_pose}')
         traj = await self.planner.plan_path_config(start_pose, name)
         await self.execute(traj)
 
@@ -87,6 +87,10 @@ class MotionPlanningInterface:
     async def go_to_ready(self):
         """Move to ready position."""
         await self.move_to_named_config('ready')
+
+    async def go_to_ready_swat(self):
+        """Move to ready position."""
+        await self.move_to_named_config('ready_swat')
 
     async def go_to_extended(self):
         """Move to extended position."""
@@ -105,7 +109,6 @@ class MotionPlanningInterface:
 
         """
         goal_handle = await self.planner.execute_trajectory(trajectory)
-        self.node.get_logger().info(f'Goal_Handle: {goal_handle}')
         if not goal_handle.accepted:
             raise RuntimeError('Ready trajectory goal rejected')
 
@@ -138,7 +141,6 @@ class MotionPlanningInterface:
                 start = await self.get_ik(start, self.arm_group_name)
 
             planned_trajectory = await self.planner.plan_config_to_config_path(goal, start)
-
         # Goal is a Cartesian pose
         elif isinstance(goal, Pose):
             if cartesian:

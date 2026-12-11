@@ -1,3 +1,11 @@
+"""
+Evaluate WLS trajectory prediction under random 3D rotations.
+
+Generate a parabolic ground-truth trajectory, rotate measurements
+using random quaternions, fit the trajectory, and compare future
+predicted positions against ground truth using position error.
+"""
+
 import numpy as np
 from scipy.spatial.transform import Rotation
 from trajectory_estimators import WLSTrajectoryEstimator
@@ -8,9 +16,7 @@ rng = np.random.default_rng(42)
 
 # Ground-truth trajectory parameters
 def ground_truth(t):
-    """
-    A parabolic trajectory in its original coordinate frame.
-    """
+    """Return a parabolic trajectory in its original coordinate frame."""
     x = 0.5 + 2.0 * t
     y = 0.3 + 0.8 * t
     z = 1.0 + 1.5 * t - 4.9 * t**2
@@ -19,26 +25,23 @@ def ground_truth(t):
 
 
 def random_quaternion():
-    """
-    Generate a random normalized quaternion.
-    scipy returns quaternion in xyzw order.
-    """
+    """Generate a random normalized quaternion scipy returns quaternion in xyzw order."""
     q = rng.normal(size=4)
     q /= np.linalg.norm(q)
     return q
 
 
 def run_test(test_id):
-    print(f"\n{'='*55}")
-    print(f"TEST {test_id}")
-    print(f"{'='*55}")
+    print(f'\n{"=" * 55}')
+    print(f'TEST {test_id}')
+    print(f'{"=" * 55}')
 
     # 1. Generate random quaternion
     q = random_quaternion()
 
     rotation = Rotation.from_quat(q)
 
-    print("Random quaternion (x, y, z, w):")
+    print('Random quaternion (x, y, z, w):')
     print(q)
 
     # 2. Generate past measurements
@@ -60,10 +63,10 @@ def run_test(test_id):
 
     # 3. Fit plane
     if not estimator.fit_plane():
-        print("Plane fitting failed!")
+        print('Plane fitting failed!')
         return
 
-    print("Plane fitting successful!")
+    print('Plane fitting successful!')
 
     # 4. Predict future trajectory
     prediction = estimator.predict(
@@ -72,7 +75,7 @@ def run_test(test_id):
     )
 
     if prediction is None:
-        print("Prediction failed!")
+        print('Prediction failed!')
         return
 
     # 5. Randomly select three future points
@@ -84,8 +87,8 @@ def run_test(test_id):
 
     future_indices.sort()
 
-    print("\nSelected trajectory points:")
-    print("-" * 55)
+    print('\nSelected trajectory points:')
+    print('-' * 55)
 
     errors = []
 
@@ -100,19 +103,19 @@ def run_test(test_id):
         error = np.linalg.norm(predicted - expected)
         errors.append(error)
 
-        print(f"\nTime: {t:.4f} s")
+        print(f'\nTime: {t:.4f} s')
 
-        print("Predicted:")
+        print('Predicted:')
         print(predicted)
 
-        print("Ground truth:")
+        print('Ground truth:')
         print(expected)
 
-        print(f"Position error: {error:.6f} m")
+        print(f'Position error: {error:.6f} m')
 
-    print("\nTest summary:")
-    print(f"Mean error: {np.mean(errors):.6f} m")
-    print(f"Max error:  {np.max(errors):.6f} m")
+    print('\nTest summary:')
+    print(f'Mean error: {np.mean(errors):.6f} m')
+    print(f'Max error:  {np.max(errors):.6f} m')
 
 
 # Run three independent quaternion tests

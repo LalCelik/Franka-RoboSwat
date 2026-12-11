@@ -51,14 +51,19 @@ class MotionPlanner:
         self.node = node
         self.robot_state = robot_state
         self.node.declare_parameter('robot_description_semantic', '')
+        self.node.declare_parameter('vel_scaling', 0.25)
+        self.node.declare_parameter('acc_scaling', 0.25)
         self.srdf_params = self.node.get_parameter('robot_description_semantic').value
 
         self.ready = self.node.get_parameter('ready.positions').value
+        self.ready_swat = self.node.get_parameter('ready_swat.positions').value
         self.extended = self.node.get_parameter('extended.positions').value
         self.open = self.node.get_parameter('open.positions').value
         self.close = self.node.get_parameter('close.positions').value
         self.arm_joints = self.node.get_parameter('arm_joints.names').value
         self.hand_joints = self.node.get_parameter('hand_joints.names').value
+        self.vel_scaling = self.node.get_parameter('vel_scaling').value
+        self.acc_scaling = self.node.get_parameter('acc_scaling').value
         self.extended_group = self.node.get_parameter('extended.group_name').value
         self.open_group = self.node.get_parameter('open.group_name').value
 
@@ -90,8 +95,10 @@ class MotionPlanner:
 
         # Avg traj time = 3 sec -> control freq = 1000 Hz -> 1 tick / ms
         # -> 2m bound box / 3000 total ticks = 0.66e-3 m/tick
-        self.cart_max_step_size = 0.66e-3
-        self.max_cartesian_speed = 1e-2
+        # self.cart_max_step_size = 0.66e-3
+        # TODO: Make this param
+        self.cart_max_step_size = 1.0
+        self.max_cartesian_speed = 1.0
 
     def get_start_config(self, start_config):
         """
@@ -139,7 +146,7 @@ class MotionPlanner:
         # Setting up the Working Parameters
         goal_msg.request.workspace_parameters.header.stamp = self.node.get_clock().now().to_msg()
         goal_msg.request.workspace_parameters.header.frame_id = 'base'
-        goal_msg.planning_options.plan_only = True
+        goal_msg.planning_options.plan_only = False
 
         goal_msg.request.workspace_parameters.min_corner.x = -1.0
         goal_msg.request.workspace_parameters.min_corner.y = -1.0
@@ -183,18 +190,22 @@ class MotionPlanner:
 
         goal_msg.request.pipeline_id = 'ompl'
 
-        if name_config == 'ready' or name_config == 'extended' or name_config is None:
+        if (
+            name_config == 'ready'
+            or name_config == 'ready_swat'
+            or name_config == 'extended'
+            or name_config is None
+        ):
             goal_msg.request.group_name = 'fer_arm'
         elif name_config == 'open' or name_config == 'close':
             goal_msg.request.group_name = 'hand'
 
         goal_msg.request.num_planning_attempts = 10
         goal_msg.request.allowed_planning_time = 5.0
-        goal_msg.request.max_velocity_scaling_factor = 0.05
-        goal_msg.request.max_acceleration_scaling_factor = 0.1
+        goal_msg.request.max_velocity_scaling_factor = self.vel_scaling
+        goal_msg.request.max_acceleration_scaling_factor = self.acc_scaling
         self.node.moveGroup_action_client.wait_for_server()
 
-        self.node.get_logger().info(f'Request: {goal_msg.request}')
         self._future = await self.node.moveGroup_action_client.send_goal_async(goal_msg)
 
         if not self._future.accepted:
@@ -287,24 +298,7 @@ class MotionPlanner:
             The planned Cartesian path as a response from the Cartesian path service.
 
         """
-        stamp = self.node.get_clock().now().to_msg()
-        start_request = GetPositionIK.Request()
-        start_msg = start_request.ik_request
-        start_msg.group_name = 'fer_arm'
-
-        start_msg.pose_stamped.header.stamp = stamp
-        start_msg.pose_stamped.pose.position = start_pose.position
-        start_msg.pose_stamped.pose.orientation = start_pose.orientation
-        start_msg.robot_state.joint_state = self.robot_state.joint_state
-        start_msg.pose_stamped.header.frame_id = self.robot_state.frame
-        start_msg.ik_link_name = self.node.link_names[-1]
-
-        future_response = await self.ik_client.call_async(start_request)
-
-        if future_response.error_code.val != 1:
-            raise RuntimeError(f'IK failed: {future_response.error_code.val}')
-
-        start_config = future_response.solution.joint_state
+        start_config = self.robot_state.joint_state
 
         request = GetCartesianPath.Request()
         request.header.frame_id = self.robot_state.frame
@@ -314,14 +308,14 @@ class MotionPlanner:
         request.waypoints = [goal_pose]
         request.max_step = self.cart_max_step_size
         request.max_cartesian_speed = self.max_cartesian_speed
-        request.max_velocity_scaling_factor = 0.05
+        request.max_velocity_scaling_factor = self.vel_scaling
+        request.max_acceleration_scaling_factor = self.acc_scaling
 
         request.avoid_collisions = True
 
-        self.node.get_logger().info(f'Cartesian Request: {request}')
+        response = await self.cart_client.call_async(request)
 
-        future_response = await self.cart_client.call_async(request)
-        return future_response.solution
+        return response.solution
 
     async def plan_path_config(self, start_pose, named_config):
         """
@@ -349,6 +343,12 @@ class MotionPlanner:
             goal_config.header.frame_id = 'base'
             goal_config.name = self.arm_joints
             goal_config.position = self.ready
+        elif named_config == 'ready_swat':
+            goal_config = JointState()
+            goal_config.header.stamp = stamp
+            goal_config.header.frame_id = 'base'
+            goal_config.name = self.arm_joints
+            goal_config.position = self.ready_swat
 
         elif named_config == 'extended':
             goal_config.header.stamp = stamp
