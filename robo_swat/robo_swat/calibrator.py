@@ -16,22 +16,24 @@ Parameters:
 
 """
 
+import math
+import os
 from copy import deepcopy
 
-from geometry_msgs.msg import Pose, PointStamped
+import numpy as np
 import rclpy
+import tf2_geometry_msgs 
+import yaml
+from ament_index_python.packages import get_package_share_directory
+from geometry_msgs.msg import PointStamped, Pose
+from geometry_msgs.msg import TransformStamped
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.node import Node
 from rclpy.task import Future
 from robotcontrol.motion_planning_interface import MotionPlanningInterface
 from std_srvs.srv import Empty
+from tf2_ros import Buffer,TransformException,TransformListener
 from tf2_ros.static_transform_broadcaster import StaticTransformBroadcaster
-from geometry_msgs.msg import TransformStamped
-from tf2_ros import Buffer,TransformListener, TransformException
-import tf2_geometry_msgs 
-import numpy as np
-from visualization_msgs.msg import Marker
-import math
 from tf_transformations import (
     concatenate_matrices,
     inverse_matrix,
@@ -40,9 +42,7 @@ from tf_transformations import (
     translation_from_matrix,
     translation_matrix,
 )
-import os
-import yaml
-from ament_index_python.packages import get_package_share_directory
+from visualization_msgs.msg import Marker
 
 def d2r(deg):
     """
@@ -55,43 +55,39 @@ def d2r(deg):
     """
     return deg * math.pi / 180.0
 
-class CalibrationTester(Node):
+class Calibrator(Node):
     """Node that tests the calibration by interacting with the scene and projectile points."""
 
     def __init__(self):
-        super().__init__('calibration_tester')
+        super().__init__('calibrator')
 
-        self.num_joints = 7  # TODO: Get dynamically
+        # Parameters
+        self.declare_parameter('output_yaml',os.path.join(get_package_share_directory('robo_swat'),'config','camera_link_params.yaml'))
+
+        # TF
+        self.tf_static_broadcaster = StaticTransformBroadcaster(self)
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer,self)
+
+        # Calibration samples
+        self.num_samples = 10
+        self.cam_translations = []
+        self.cam_rotations = []
+        self.last_stamp = None
+
+        # Scene state
+        self.num_joints = 7
         self.is_scene_loaded = False
 
-        # self._projectile_sub = self.create_subscription(
-        #     PointStamped, '/projectile/points', self.projectile_callback, 10
-        # )
+        # Visualization
         self.point_pub = self.create_publisher(
             Marker,
             '/projectile/world_points',
             10,
         )
-        
-        # self.tag_transform = self.declare_parameter('camera_color_optical_frame_to_tag.translation', [0.0,0.0,0.0]).value
-        # self.tag_rotation = self.declare_parameter('camera_color_optical_frame_to_tag.rotation', [0.0,0.0,0.0,1.0]).value
 
-        self.declare_parameter('output_yaml',os.path.join(get_package_share_directory('robo_swat'),'config','camera_link_params.yaml'))
-
-        self.tf_static_broadcaster = StaticTransformBroadcaster(self)
-        # self.create_base_to_camera()
-        self.tf_buffer = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer,self)
-        # self.calib_timer = self.create_timer(0.5,self.create_base_to_camera)
-
-        # TODO: Solve for world to camera transform based on loaded calibration and known transform to tag from world 
-
-        self.num_samples = 10
-        self.cam_translations = []
-        self.cam_rotations = []
-        self.last_stamp = None
+        # Timers
         self.calib_timer = self.create_timer(0.1, self.create_base_to_camera)
-        
 
     def save_yaml(self,translation,rotation):
         """Write the camera pose where the interceptor loads it from."""
@@ -143,7 +139,7 @@ class CalibrationTester(Node):
 
         avg_translation = np.mean(self.cam_translations, axis=0)
 
-        Q = np.array(self.cam_rotations)  # shape (10, 4)
+        Q = np.array(self.cam_rotations)
         _, eigvecs = np.linalg.eigh(Q.T @ Q)
         avg_rotation = eigvecs[:, -1]
 
@@ -151,10 +147,6 @@ class CalibrationTester(Node):
         self.tf_static_broadcaster.sendTransform(t)
         self.save_yaml(avg_translation, avg_rotation)
         self.calib_timer.cancel()
-
-        # translation = translation_from_matrix(base_to_camera)
-        # rotation = quaternion_from_matrix(base_to_camera)
-
         self.get_logger().info(f'Translation (avg of {self.num_samples}): {avg_translation}')
         self.get_logger().info(f'Rotation (avg of {self.num_samples}): {avg_rotation}')
 
@@ -198,7 +190,7 @@ def main(args=None):
         args (list[str], optional): Command-line arguments passed to rclpy.
     """
     rclpy.init(args=args)
-    node = CalibrationTester()
+    node = Calibrator()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

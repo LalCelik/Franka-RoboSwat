@@ -72,7 +72,6 @@ class MotionPlanningInterface:
     async def move_to_named_config(self, name):
         """Execute named trajectory, and wait until  execution is done."""
         start_pose = (await self.get_fk(config=None))[-1].pose
-        self.node.get_logger().info(f'Start_pose: {start_pose}')
         traj = await self.planner.plan_path_config(start_pose, name)
         await self.execute(traj)
 
@@ -111,7 +110,6 @@ class MotionPlanningInterface:
 
         """
         goal_handle = await self.planner.execute_trajectory(trajectory)
-        self.node.get_logger().info(f'Goal_Handle: {goal_handle}')
         if not goal_handle.accepted:
             raise RuntimeError('Ready trajectory goal rejected')
 
@@ -138,7 +136,6 @@ class MotionPlanningInterface:
             start = (await self.get_fk(config=None))[-1].pose
 
         # Goal is a joint configuration
-        self.node.get_logger().info('About to call cartesian path function')
         if isinstance(goal, JointState):
             # Convert starting pose to joint configuration if needed
             if isinstance(start, Pose):

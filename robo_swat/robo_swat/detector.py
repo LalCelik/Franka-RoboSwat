@@ -18,7 +18,7 @@ Slow:
 '''
 
 class Detector:
-    def find_Pen(self, images):
+    def find_ball(self, images):
         # BGR to HSV
         hsv = cv2.cvtColor(images, cv2.COLOR_BGR2HSV)
 
@@ -47,19 +47,6 @@ class Detector:
         approx = None
         center = None
         ellipse_contour = None
-        circle_contour = []
-
-        for c in contours:
-            area = cv2.contourArea(c)
-            perimeter = cv2.arcLength(c, True)
-
-            if perimeter == 0 or area < 100:
-                continue
-            circularity = (4 * np.pi * area) / (perimeter ** 2)
-            if circularity > 0.85:
-                circle_contour.append(c)
-
-        # contours = circle_contour
 
         if(contours):
             contour = max(contours, key=cv2.contourArea) #cv2.contourArea = biggest cv2.contourArea
@@ -84,9 +71,49 @@ class Detector:
             frame = np.where((depth3 < near_mm) | (depth3 > far_mm),153,frame).astype(np.uint8)
 
         blurred = cv2.blur(frame, (5, 5))
-        result_img, mask = self.find_Pen(blurred)
+        result_img, mask = self.find_ball(blurred)
         contours, ellipse_contour, approx, center_pt = self.contour(mask)
 
         if center_pt is not None:
             cv2.circle(result_img, center_pt, 40, (0,255,0), 3)
         return result_img, center_pt
+
+    def pixel_to_3d(self, u, v, depth_image, rgb_recieved, camera_model):
+
+        if depth_image is None or not rgb_recieved:
+            return None
+
+        # check img size
+        height, width = depth_image.shape[:2]
+        if not (0 <= u < width and 0 <= v < height):
+            return None
+
+        # depth at pixel (u, v)
+        # depth = self.depth_image[v, u]
+        patch = depth_image[max(v-3,0):v+4 ,max(u-3,0):u+4]
+        vals = patch[patch > 0]
+        if vals.size == 0:
+            return None
+        depth = np.median(vals)
+
+        # TODO to meters. not sure what type of data realsense sends so convert both. can check later
+        if depth_image.dtype == np.uint16:
+            depth = float(depth) * 0.001
+        elif depth_image.dtype == np.float32:
+            depth = float(depth)
+        else:
+            # self.get_logger().error("depth convert didnt work")
+            return None
+
+        # check invalid depth
+        if not np.isfinite(depth) or depth <= 0:
+            return None
+
+        # pixel to 3d
+        ray = camera_model.projectPixelTo3dRay((u, v))
+        # depth is to the ball surface add the radius to reach the center
+        X = ray[0]/ray[2] * depth
+        Y = ray[1]/ray[2] * depth
+        Z = depth
+
+        return X, Y, Z

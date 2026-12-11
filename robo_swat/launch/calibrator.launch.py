@@ -38,7 +38,7 @@ def generate_launch_description():
             ),
             Node(
                 package='robo_swat',
-                executable='calibration_tester',
+                executable='calibrator',
                 parameters=[
                     moveit_config.robot_description_semantic,
                     PathJoinSubstitution(
@@ -79,11 +79,5 @@ def generate_launch_description():
                 remappings=[('image_rect','/camera/camera/color/image_raw'),('camera_info','/camera/camera/color/camera_info')],
                 parameters=[PathJoinSubstitution([FindPackageShare('robo_swat'),'config','tags.yaml'])],
             ),
-            # Node(
-            #     package="robo_swat",
-            #     executable="pindetector",
-            #     name="pin_hole_camera",
-            #     output="screen",
-            # )
         ]
     )

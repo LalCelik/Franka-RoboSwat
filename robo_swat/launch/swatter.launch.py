@@ -89,9 +89,6 @@ def generate_launch_description():
 
     with open(os.path.join(get_package_share_directory('robo_swat'), 'config', 'servo.yaml')) as f:
         servo_yaml = yaml.safe_load(f)
-            
-    # with open(PathJoinSubstitution([FindPackageShare('robo_swat'), 'config', 'servo.yaml'])) as f:
-    #     servo_yaml = yaml.safe_load(f)
 
     servo_node = Node(
         package='moveit_servo',

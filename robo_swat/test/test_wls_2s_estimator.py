@@ -1,3 +1,11 @@
+"""
+Sliding-Window Weighted Least Squares (WLS) Trajectory Estimator.
+
+Fits a quadratic polynomial to recent 3D position measurements
+using a sliding window to estimate current position and velocity,
+and predict future ball trajectory.
+"""
+
 from collections import deque
 from dataclasses import dataclass
 

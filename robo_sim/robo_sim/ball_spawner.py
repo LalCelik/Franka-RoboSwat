@@ -36,36 +36,6 @@ from ros_gz_interfaces.msg import EntityWrench, Entity
 from std_srvs.srv import Empty
 from tf2_msgs.msg import TFMessage
 
-# def _import_gz():
-#     """Find the installed gz-transport / gz-msgs Python bindings.
-
-#     The module names carry version numbers that depend on the Gazebo release,
-#     so try a range of them and use the first pair that imports.
-
-#     Written by Claude
-#     """
-#     transport = None
-#     for v in range(16, 11, -1):
-#         try:
-#             transport = importlib.import_module(f'gz.transport{v}')
-#             break
-#         except ImportError:
-#             continue
-#     pose_v = None
-#     for v in range(13, 8, -1):
-#         try:
-#             pose_v = importlib.import_module(f'gz.msgs{v}.pose_v_pb2').Pose_V
-#             break
-#         except ImportError:
-#             continue
-#     if transport is None or pose_v is None:
-#         raise ImportError(
-#             'Could not import gz-transport / gz-msgs Python bindings. '
-#             'Install the matching python3-gz-transport* and python3-gz-msgs* packages.')
-#     return transport.Node, pose_v
-
-
-# GzNode, Pose_V = _import_gz()
 
 class Spawner(Node):
     def __init__(self):

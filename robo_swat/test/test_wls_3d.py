@@ -1,3 +1,9 @@
+"""
+Compare quadratic trajectory prediction using 3 and 6 measurements
+across three trajectories. Evaluate future extrapolation accuracy
+using RMSE and visualize predictions against ground truth.
+"""
+
 import numpy as np
 import matplotlib.pyplot as plt
 

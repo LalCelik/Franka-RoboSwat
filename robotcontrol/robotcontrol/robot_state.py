@@ -86,18 +86,13 @@ class RobotState:
             pose (PoseStamped[]): Pose of each link requested
 
         """
-        self.node.get_logger().info(f'joint_states: {self.joint_state}')
         request = GetPositionFK.Request()
-
-        self.node.get_logger().info(f'joint_state: {self.joint_state}')
 
         if joint_states is not None:
             request.robot_state.joint_state = joint_states
-            self.node.get_logger().info(f'joint_states type: {type(joint_states)}')
         else:
             request.robot_state.joint_state = self.joint_state
             self.node.get_logger().info('Config is none, using current joint states: ')
-            self.node.get_logger().info(f'{self.joint_state}')
             joint_states = self.joint_state
 
         request.header.frame_id = joint_states.header.frame_id
@@ -105,7 +100,5 @@ class RobotState:
         request.fk_link_names = link_names
         request.robot_state.joint_state.header.stamp = joint_states.header.stamp
         request.robot_state.joint_state.header.frame_id = joint_states.header.frame_id
-        self.node.get_logger().info('Starting FK')
         future = await self.FK_client.call_async(request)
-        self.node.get_logger().info('Finished FK')
         return future.pose_stamped

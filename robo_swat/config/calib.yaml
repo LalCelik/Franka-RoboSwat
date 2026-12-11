@@ -1,8 +1,0 @@
-/**:
-  ros__parameters:
-    camera_color_optical_frame_to_tag:
-      translation: [-0.238, 0.291, 1.508]
-      rotation: [-0.979, -0.002, 0.203, -0.032]
-    tag_end_effector:
-      translation: [1.323, 0.095, -0.284]
-      rotation: [-0.330, 0.615, 0.631, -0.338]

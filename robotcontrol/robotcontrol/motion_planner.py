@@ -201,7 +201,6 @@ class MotionPlanner:
         goal_msg.request.max_acceleration_scaling_factor = self.acc_scaling
         self.node.moveGroup_action_client.wait_for_server()
 
-        self.node.get_logger().info(f'Request: {goal_msg.request}')
         self._future = await self.node.moveGroup_action_client.send_goal_async(goal_msg)
 
         if not self._future.accepted:
@@ -294,26 +293,6 @@ class MotionPlanner:
             The planned Cartesian path as a response from the Cartesian path service.
 
         """
-        # stamp = self.node.get_clock().now().to_msg()
-        # start_request = GetPositionIK.Request()
-        # start_msg = start_request.ik_request
-        # start_msg.group_name = 'fer_arm'
-
-        # start_msg.pose_stamped.header.stamp = stamp
-        # start_msg.pose_stamped.pose.position = start_pose.position
-        # start_msg.pose_stamped.pose.orientation = start_pose.orientation
-        # start_msg.robot_state.joint_state = self.robot_state.joint_state
-        # start_msg.pose_stamped.header.frame_id = self.robot_state.frame
-        # start_msg.ik_link_name = self.node.link_names[-1]
-
-        # self.node.get_logger().info('About to request planning')
-        # future_response = await self.ik_client.call_async(start_request)
-
-        # if future_response.error_code.val != 1:
-        #     raise RuntimeError(f'IK failed: {future_response.error_code.val}')
-
-        # start_config = future_response.solution.joint_state
-        self.node.get_logger().info('Inside Cartesian path!')
         start_config = self.robot_state.joint_state
 
         request = GetCartesianPath.Request()
@@ -330,21 +309,8 @@ class MotionPlanner:
 
         request.avoid_collisions = True
 
-        self.node.get_logger().info(f'Cartesian Request: {request}')
 
         response = await self.cart_client.call_async(request)
-
-        self.node.get_logger().info(
-            f'Cartesian Joint Trajectory:\n{response.solution.joint_trajectory}'
-        )
-
-        self.node.get_logger().info(
-            f'Cartesian Error Code: {response.error_code.val}'
-        )
-
-        self.node.get_logger().info(
-            f'Cartesian Fraction: {response.fraction:.3f}'
-        )
 
         return response.solution
 

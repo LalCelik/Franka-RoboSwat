@@ -3,6 +3,12 @@ Claude - Debugging help with Moveit integration tests.
 Claude - Help writing demo.launch.py
 Claude - Help adding comments and formatting
 Claude - Debugging errors with yamls file imports/formatting f strings
-Github Copilot - How to use Gazebo controllers for FER arm
+Claude - How to use Gazebo controllers for FER arm
 Claude - How to use SpawnEntity service and EntityWrench message
-
+Gemini - Help with WLS algorithm
+Claude - How to use ApproximateTimeSynchronizer
+Claude - Formating math and diagram in README.md
+Claude - Automatic calibration, writing to YAML
+Claude - Some visualizations in Rviz
+Claude - Using self.executor to run async functions
+Claude - Lissajous trajectory (called helix in the code)

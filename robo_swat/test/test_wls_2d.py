@@ -1,3 +1,11 @@
+"""
+Evaluate WLS trajectory prediction under random 3D rotations.
+
+Generate a parabolic ground-truth trajectory, rotate measurements
+using random quaternions, fit the trajectory, and compare future
+predicted positions against ground truth using position error.
+"""
+
 import numpy as np
 from scipy.spatial.transform import Rotation
 from trajectory_estimators import WLSTrajectoryEstimator
