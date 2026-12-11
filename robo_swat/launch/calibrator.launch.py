@@ -1,7 +1,4 @@
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
-from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
 from launch.actions import IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import PathJoinSubstitution
@@ -49,35 +46,40 @@ def generate_launch_description():
                         ]
                     ),
                     PathJoinSubstitution(
-                    [
-                        FindPackageShare('robo_swat'),
-                        'config',
-                        'calib.yaml',
-                    ]
-                ),
+                        [
+                            FindPackageShare('robo_swat'),
+                            'config',
+                            'calib.yaml',
+                        ]
+                    ),
                 ],
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(
                     PathJoinSubstitution(
-                        [FindPackageShare("realsense2_camera"), "launch", "rs_launch.py"]
+                        [FindPackageShare('realsense2_camera'), 'launch', 'rs_launch.py']
                     )
                 ),
                 launch_arguments={
-                    "enable_color": "true",
-                    "enable_depth": "true",
-                    "align_depth.enable": "true",
-                    "enable_sync": "true",
-                    "pointcloud.enable": "false",
-                    "rgb_camera.color_profile": "848x480x60",
-                    "depth_module.depth_profile": "848x480x60",
+                    'enable_color': 'true',
+                    'enable_depth': 'true',
+                    'align_depth.enable': 'true',
+                    'enable_sync': 'true',
+                    'pointcloud.enable': 'false',
+                    'rgb_camera.color_profile': '848x480x60',
+                    'depth_module.depth_profile': '848x480x60',
                 }.items(),
             ),
             Node(
                 package='apriltag_ros',
                 executable='apriltag_node',
-                remappings=[('image_rect','/camera/camera/color/image_raw'),('camera_info','/camera/camera/color/camera_info')],
-                parameters=[PathJoinSubstitution([FindPackageShare('robo_swat'),'config','tags.yaml'])],
+                remappings=[
+                    ('image_rect', '/camera/camera/color/image_raw'),
+                    ('camera_info', '/camera/camera/color/camera_info'),
+                ],
+                parameters=[
+                    PathJoinSubstitution([FindPackageShare('robo_swat'), 'config', 'tags.yaml'])
+                ],
             ),
         ]
     )

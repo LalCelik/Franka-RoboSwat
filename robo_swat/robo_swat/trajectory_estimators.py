@@ -19,7 +19,6 @@ class TrajectoryPrediction:
 
 
 class WLSTrajectoryEstimator:
-
     def __init__(
         self,
         window_size=8,
@@ -51,7 +50,6 @@ class WLSTrajectoryEstimator:
 
     def reset(self):
         """Clear sliding window and plane information."""
-
         self.buffer.clear()
         self.last_t = None
 
@@ -65,7 +63,6 @@ class WLSTrajectoryEstimator:
 
     def update(self, pos, t):
         """Only store newly detected 3D positions."""
-
         pos = np.asarray(pos, dtype=float)
         t = float(t)
 
@@ -84,11 +81,10 @@ class WLSTrajectoryEstimator:
 
     def fit_plane(self):
         """Fit a best-fit plane using PCA/SVD and project points into 2D."""
-
         if len(self.buffer) < self.min_frames:
             return False
 
-        times = np.array([item[0] for item in self.buffer], dtype=float)
+        np.array([item[0] for item in self.buffer], dtype=float)
 
         points = np.array([item[1] for item in self.buffer], dtype=float)
 
@@ -112,9 +108,7 @@ class WLSTrajectoryEstimator:
         self.plane_normal = Vt[2]
 
         # 5. Project 3D points onto the plane coordinates
-        self.points_2d = np.column_stack(
-            (centered @ self.plane_u, centered @ self.plane_v)
-        )
+        self.points_2d = np.column_stack((centered @ self.plane_u, centered @ self.plane_v))
 
         return True
 
@@ -132,9 +126,7 @@ class WLSTrajectoryEstimator:
         g = np.array([0.0, 0.0, -9.8])
 
         # Remove expected gravity displacement
-        corrected_points = (
-            points - 0.5 * tau[:, None]**2 * g
-        )
+        corrected_points = points - 0.5 * tau[:, None] ** 2 * g
 
         # Recency weighting
         age = -tau
@@ -142,10 +134,7 @@ class WLSTrajectoryEstimator:
         w /= np.max(w)
 
         # Fit p = p0 + v0 * t
-        A = np.column_stack([
-            np.ones_like(tau),
-            tau
-        ])
+        A = np.column_stack([np.ones_like(tau), tau])
 
         sqrt_w = np.sqrt(w)
 
@@ -156,33 +145,21 @@ class WLSTrajectoryEstimator:
         ATA = Aw.T @ Aw
         ATP = Aw.T @ Bw
 
-        coeffs = np.linalg.solve(
-            ATA + self.ridge * np.eye(2),
-            ATP
-        )
+        coeffs = np.linalg.solve(ATA + self.ridge * np.eye(2), ATP)
 
         p0 = coeffs[0]
         v0 = coeffs[1]
 
         # Future trajectory
-        n_steps = max(
-            1, int(np.ceil(horizon_s / dt_step))
-        )
+        n_steps = max(1, int(np.ceil(horizon_s / dt_step)))
 
-        future_tau = np.linspace(
-            0.0, horizon_s, n_steps + 1
-        )
+        future_tau = np.linspace(0.0, horizon_s, n_steps + 1)
 
         positions = (
-            p0[None, :]
-            + future_tau[:, None] * v0[None, :]
-            + 0.5 * future_tau[:, None]**2 * g
+            p0[None, :] + future_tau[:, None] * v0[None, :] + 0.5 * future_tau[:, None] ** 2 * g
         )
 
-        velocities = (
-            v0[None, :]
-            + future_tau[:, None] * g
-        )
+        velocities = v0[None, :] + future_tau[:, None] * g
 
         return TrajectoryPrediction(
             t_ref=self.last_t,

@@ -1,9 +1,7 @@
 """
-Calibration tester node
+Calibration tester node.
 
-Note: You need to run calibration after every time you build. It installs to the share directory, which is overwritten
-      on each colcon build. TODO: Fix this? One option could be to remove the one in src/ and just use the 
-      installed version? Hmm...
+Note: Follow instructions in README.md
 
 SUBSCRIBERS:
   + /projectile/points (PointStamped): The 3D coordinates of the detected projectile.
@@ -18,42 +16,39 @@ Parameters:
 
 import math
 import os
-from copy import deepcopy
 
+from ament_index_python.packages import get_package_share_directory
+from geometry_msgs.msg import TransformStamped
 import numpy as np
 import rclpy
-import tf2_geometry_msgs 
-import yaml
-from ament_index_python.packages import get_package_share_directory
-from geometry_msgs.msg import PointStamped, Pose
-from geometry_msgs.msg import TransformStamped
-from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.node import Node
-from rclpy.task import Future
-from robotcontrol.motion_planning_interface import MotionPlanningInterface
-from std_srvs.srv import Empty
-from tf2_ros import Buffer,TransformException,TransformListener
+from tf2_ros import Buffer
+from tf2_ros import TransformException
+from tf2_ros import TransformListener
 from tf2_ros.static_transform_broadcaster import StaticTransformBroadcaster
-from tf_transformations import (
-    concatenate_matrices,
-    inverse_matrix,
-    quaternion_from_matrix,
-    quaternion_matrix,
-    translation_from_matrix,
-    translation_matrix,
-)
+from tf_transformations import concatenate_matrices
+from tf_transformations import inverse_matrix
+from tf_transformations import quaternion_from_matrix
+from tf_transformations import quaternion_matrix
+from tf_transformations import translation_from_matrix
+from tf_transformations import translation_matrix
 from visualization_msgs.msg import Marker
+import yaml
+
 
 def d2r(deg):
     """
     Convert degrees to radians.
+
     Args:
         deg (float): Angle in degrees.
 
     Returns:
         float: Angle in radians.
+
     """
     return deg * math.pi / 180.0
+
 
 class Calibrator(Node):
     """Node that tests the calibration by interacting with the scene and projectile points."""
@@ -62,12 +57,17 @@ class Calibrator(Node):
         super().__init__('calibrator')
 
         # Parameters
-        self.declare_parameter('output_yaml',os.path.join(get_package_share_directory('robo_swat'),'config','camera_link_params.yaml'))
+        self.declare_parameter(
+            'output_yaml',
+            os.path.join(
+                get_package_share_directory('robo_swat'), 'config', 'camera_link_params.yaml'
+            ),
+        )
 
         # TF
         self.tf_static_broadcaster = StaticTransformBroadcaster(self)
         self.tf_buffer = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer,self)
+        self.tf_listener = TransformListener(self.tf_buffer, self)
 
         # Calibration samples
         self.num_samples = 10
@@ -89,27 +89,33 @@ class Calibrator(Node):
         # Timers
         self.calib_timer = self.create_timer(0.1, self.create_base_to_camera)
 
-    def save_yaml(self,translation,rotation):
+    def save_yaml(self, translation, rotation):
         """Write the camera pose where the interceptor loads it from."""
-        data = {'/**':{'ros__parameters':{
-            'camera_link_position':[float(v) for v in translation],
-            'camera_link_orientation':[float(v) for v in rotation],
-        }}}
-        with open(self.get_parameter('output_yaml').value,'w') as f:
-            yaml.safe_dump(data,f,default_flow_style=None,sort_keys=False)
+        data = {
+            '/**': {
+                'ros__parameters': {
+                    'camera_link_position': [float(v) for v in translation],
+                    'camera_link_orientation': [float(v) for v in rotation],
+                }
+            }
+        }
+        with open(self.get_parameter('output_yaml').value, 'w') as f:
+            yaml.safe_dump(data, f, default_flow_style=None, sort_keys=False)
 
     def create_base_to_camera(self):
-        base_to_tag = np.array([
-            [0.0,  0.0, 1.0,  0.076],
-            [1.0,  0.0,  0.0,  0.0],
-            [0.0, 1.0,  0.0, 0.0675],
-            [0.0,  0.0,  0.0,  1.0],
-        ])
+        base_to_tag = np.array(
+            [
+                [0.0, 0.0, 1.0, 0.076],
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0675],
+                [0.0, 0.0, 0.0, 1.0],
+            ]
+        )
 
         try:
-            tf_stamped = self.tf_buffer.lookup_transform('camera_link','tag_0',rclpy.time.Time())
+            tf_stamped = self.tf_buffer.lookup_transform('camera_link', 'tag_0', rclpy.time.Time())
         except TransformException as ex:
-            self.get_logger().info(f'Waiting for tag_0: {ex}',throttle_duration_sec=2.0)
+            self.get_logger().info(f'Waiting for tag_0: {ex}', throttle_duration_sec=2.0)
             return
 
         stamp = (tf_stamped.header.stamp.sec, tf_stamped.header.stamp.nanosec)
@@ -120,11 +126,11 @@ class Calibrator(Node):
         # link -> tag, straight from TF (already includes link -> optical)
         tf = tf_stamped.transform
         cl_to_tag = concatenate_matrices(
-            translation_matrix([tf.translation.x,tf.translation.y,tf.translation.z]),
-            quaternion_matrix([tf.rotation.x,tf.rotation.y,tf.rotation.z,tf.rotation.w]),
+            translation_matrix([tf.translation.x, tf.translation.y, tf.translation.z]),
+            quaternion_matrix([tf.rotation.x, tf.rotation.y, tf.rotation.z, tf.rotation.w]),
         )
 
-        #base -> tag -> inv link->tag
+        # base -> tag -> inv link->tag
         base_to_camera = concatenate_matrices(
             base_to_tag,
             inverse_matrix(cl_to_tag),
@@ -132,10 +138,12 @@ class Calibrator(Node):
 
         self.cam_translations.append(translation_from_matrix(base_to_camera))
         self.cam_rotations.append(quaternion_from_matrix(base_to_camera))
-        self.get_logger().info(f'Collected {len(self.cam_translations)}/{self.num_samples} base->camera samples')
+        self.get_logger().info(
+            f'Collected {len(self.cam_translations)}/{self.num_samples} base->camera samples'
+        )
 
         if len(self.cam_translations) < self.num_samples:
-            return  
+            return
 
         avg_translation = np.mean(self.cam_translations, axis=0)
 
@@ -183,11 +191,14 @@ class Calibrator(Node):
         msg_b.color.a = 1.0
         return msg_b
 
+
 def main(args=None):
     """
     Run the calibration tester node.
+
     Args:
         args (list[str], optional): Command-line arguments passed to rclpy.
+
     """
     rclpy.init(args=args)
     node = Calibrator()

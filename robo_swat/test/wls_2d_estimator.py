@@ -53,7 +53,6 @@ class WLSTrajectoryEstimator:
 
     def update(self, pos, t):
         """Append detection and fit quadratic trajectory using np.polyfit."""
-
         z = np.asarray(pos, dtype=float)
         t = float(t)
 
@@ -73,15 +72,9 @@ class WLSTrajectoryEstimator:
             return
 
         # Extract buffered measurements
-        times = np.array(
-            [item[0] for item in self.buffer],
-            dtype=float
-        )
+        times = np.array([item[0] for item in self.buffer], dtype=float)
 
-        pts = np.array(
-            [item[1] for item in self.buffer],
-            dtype=float
-        )
+        pts = np.array([item[1] for item in self.buffer], dtype=float)
 
         # Separate coordinates
         X = pts[:, 0]
@@ -97,15 +90,10 @@ class WLSTrajectoryEstimator:
         coeff_z = np.polyfit(tau, Z, 2)
 
         # Store coefficients
-        self.coeffs = np.array([
-            coeff_x,
-            coeff_y,
-            coeff_z
-        ])
+        self.coeffs = np.array([coeff_x, coeff_y, coeff_z])
 
     def predict(self, horizon_s=0.20, dt_step=0.004):
         """Evaluate fitted quadratic trajectory."""
-
         if self.coeffs is None or self.last_t is None:
             return None
 
@@ -124,18 +112,16 @@ class WLSTrajectoryEstimator:
         Y_pred = np.polyval(coeff_y, tau)
         Z_pred = np.polyval(coeff_z, tau)
 
-        positions = np.column_stack((
-            X_pred,
-            Y_pred,
-            Z_pred
-        ))
+        positions = np.column_stack((X_pred, Y_pred, Z_pred))
 
         # Calculate velocities (derivative of position)
-        velocities = np.column_stack((
-            np.polyval(np.polyder(coeff_x), tau),
-            np.polyval(np.polyder(coeff_y), tau),
-            np.polyval(np.polyder(coeff_z), tau)
-        ))
+        velocities = np.column_stack(
+            (
+                np.polyval(np.polyder(coeff_x), tau),
+                np.polyval(np.polyder(coeff_y), tau),
+                np.polyval(np.polyder(coeff_z), tau),
+            )
+        )
 
         # Return same structure as before
         return TrajectoryPrediction(

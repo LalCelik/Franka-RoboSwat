@@ -1,11 +1,12 @@
 """
-Compare quadratic trajectory prediction using 3 and 6 measurements
-across three trajectories. Evaluate future extrapolation accuracy
-using RMSE and visualize predictions against ground truth.
+Compare quadratic trajectory prediction using 3 and 6 measurements.
+
+Evaluate future extrapolation accuracy across three trajectories using RMSE,
+and visualize predictions against ground truth.
 """
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 
 rng = np.random.default_rng(7)
 
@@ -35,7 +36,7 @@ def get_true_position(trajectory_id, t):
     return np.column_stack((x, y, z))
 
 
-trajectory_names = ["y = x^2", "y = -x^2", "y = x^3"]
+trajectory_names = ['y = x^2', 'y = -x^2', 'y = x^3']
 
 
 # --------------------------------------------------
@@ -72,7 +73,6 @@ fig, axes = plt.subplots(1, 3, figsize=(18, 5))
 all_results = []
 
 for i in range(3):
-
     # Generate 6 random detection timestamps
     candidate_times = np.linspace(0, 2, 101)
 
@@ -123,15 +123,15 @@ for i in range(3):
     # 4. Print results
     # --------------------------------------------------
 
-    print(f"\n{trajectory_names[i]}")
-    print("-" * 40)
+    print(f'\n{trajectory_names[i]}')
+    print('-' * 40)
 
-    print("3-point timestamps:", np.round(detected_three[:, 3], 3))
+    print('3-point timestamps:', np.round(detected_three[:, 3], 3))
 
-    print("6-point timestamps:", np.round(detected_six[:, 3], 3))
+    print('6-point timestamps:', np.round(detected_six[:, 3], 3))
 
-    print(f"3-point RMSE: {rmse_three:.6f} m")
-    print(f"6-point RMSE: {rmse_six:.6f} m")
+    print(f'3-point RMSE: {rmse_three:.6f} m')
+    print(f'6-point RMSE: {rmse_six:.6f} m')
 
     # --------------------------------------------------
     # 5. Plot in 2D
@@ -144,32 +144,32 @@ for i in range(3):
 
     true_path = get_true_position(i, t_true)
 
-    ax.plot(true_path[:, 0], true_path[:, 1], color="black", label="Actual trajectory")
+    ax.plot(true_path[:, 0], true_path[:, 1], color='black', label='Actual trajectory')
 
     # 3-point prediction
     ax.plot(
         prediction_three[:, 0],
         prediction_three[:, 1],
-        "--",
-        color="red",
-        label="3-point prediction",
+        '--',
+        color='red',
+        label='3-point prediction',
     )
 
     # 6-point prediction
     ax.plot(
         prediction_six[:, 0],
         prediction_six[:, 1],
-        "--",
-        color="green",
-        label="6-point prediction",
+        '--',
+        color='green',
+        label='6-point prediction',
     )
 
     # All 6 measurements
     ax.scatter(
         detected_six[:, 0],
         detected_six[:, 1],
-        color="blue",
-        label="6 measurements",
+        color='blue',
+        label='6 measurements',
         zorder=3,
     )
 
@@ -177,29 +177,25 @@ for i in range(3):
     ax.scatter(
         detected_three[:, 0],
         detected_three[:, 1],
-        color="red",
-        marker="x",
+        color='red',
+        marker='x',
         s=100,
-        label="3 selected points",
+        label='3 selected points',
         zorder=4,
     )
 
     # Mark the end of observed data
-    ax.axvline(
-        t_six.max() - 1.0, color="gray", linestyle=":", label="Prediction starts"
-    )
+    ax.axvline(t_six.max() - 1.0, color='gray', linestyle=':', label='Prediction starts')
 
     ax.set_title(
-        f"{trajectory_names[i]}\n"
-        f"3-point RMSE: {rmse_three:.4f} m\n"
-        f"6-point RMSE: {rmse_six:.4f} m"
+        f'{trajectory_names[i]}\n3-point RMSE: {rmse_three:.4f} m\n6-point RMSE: {rmse_six:.4f} m'
     )
 
-    ax.set_xlabel("X (m)")
-    ax.set_ylabel("Y (m)")
+    ax.set_xlabel('X (m)')
+    ax.set_ylabel('Y (m)')
 
     ax.grid(True)
-    ax.axis("equal")
+    ax.axis('equal')
     ax.legend(fontsize=7)
 
 
@@ -211,11 +207,10 @@ plt.show()
 # 6. Overall comparison
 # --------------------------------------------------
 
-print("\nOVERALL RESULTS")
-print("=" * 40)
+print('\nOVERALL RESULTS')
+print('=' * 40)
 
 for i, (rmse_three, rmse_six) in enumerate(all_results):
-
-    print(f"\n{trajectory_names[i]}")
-    print(f"3 points: {rmse_three:.6f} m")
-    print(f"6 points: {rmse_six:.6f} m")
+    print(f'\n{trajectory_names[i]}')
+    print(f'3 points: {rmse_three:.6f} m')
+    print(f'6 points: {rmse_six:.6f} m')

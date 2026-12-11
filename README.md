@@ -1,9 +1,11 @@
 # ME450 Embedded Systems Final Project
-Author: Danish, Lal, Jared, Vankley
+Author: Danish Galebotswe, Lal Celikbilek, Jared Berry, Hsuan-Hui Vankley Yi
 
 A software stack designed for a Franka that turns it into a baseball batting robot. The Franka detects incoming balls using a single RealSense camera, predicts their trajectory using the Weighted Least Squares algorithm, and intercepts them using by switching between MoveIt-Servo and standard MoveIt. 
 
-![Franka batting robot](franka_ohtani.jpg)
+<p align="center">
+  <img src="img/franka_ohtani.jpg" alt="Franka batting robot" width="600">
+</p>
 
 ## Quickstart
 1. Plugin a RealSense D435 camera.
@@ -15,9 +17,10 @@ A software stack designed for a Franka that turns it into a baseball batting rob
     - To run in hardware, follow the instructions on the [franka notes](https://nu-msr.github.io/ros_notes/ros2/franka.html).
 3. For calibration, run `ros2 launch robo_swat calibrator.launch.py`. This will populate the `camera_link_params.yaml` file with the correct transform from the Franka base (world frame) to the RealSense's camera_color_optical_frame. Copy the contents of this file in your `share` directory to the one in your `src/` directory.
 4. Use `ros2 launch robo_swat swat.launch.py` to start the batting bot. Rviz will open.
-5. Here is a video of the demo running in simulation:
-
+5. Here is a video of the demo running in Rviz:
+https://github.com/user-attachments/assets/2edc0f4b-59a0-4c39-b886-ded35a415164
 6. Here is a video of the demo running in the real world:
+https://github.com/user-attachments/assets/bb3bcab0-d39e-4451-8dbc-6d4b38740c51
 
 ## Software Architecture
 ### Overview

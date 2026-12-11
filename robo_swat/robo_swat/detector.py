@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-''' 
+"""
 Ideas:
 OpenCV:
 - check if circle
@@ -15,22 +15,18 @@ since sending smaller img it takes shorter (has enough time to check 2 or 3 time
 
 Slow:
 - staight YOLO
-'''
+"""
+
 
 class Detector:
     def find_ball(self, images):
         # BGR to HSV
         hsv = cv2.cvtColor(images, cv2.COLOR_BGR2HSV)
 
-        # define the orange color range in HSV
-        # lower_blue = np.array([92, 100, 55])
-        # upper_blue = np.array([128, 255, 255])
-
-        #narrower range
         lower_blue = np.array([95, 130, 70])
         upper_blue = np.array([125, 255, 255])
-        lower_green = np.array([35,100,80])
-        upper_green = np.array([55,255,255])
+        lower_green = np.array([35, 100, 80])
+        upper_green = np.array([55, 255, 255])
 
         # mask to only get orange colors
         mask_blue = cv2.inRange(hsv, lower_blue, upper_blue)
@@ -38,7 +34,7 @@ class Detector:
         mask = cv2.bitwise_or(mask_blue, mask_green)
 
         # bitwise mask and orig image
-        res = cv2.bitwise_and(images,images, mask = mask)
+        res = cv2.bitwise_and(images, images, mask=mask)
         return res, mask
 
     # join the points that have the same color or intensity
@@ -48,14 +44,16 @@ class Detector:
         center = None
         ellipse_contour = None
 
-        if(contours):
-            contour = max(contours, key=cv2.contourArea) #cv2.contourArea = biggest cv2.contourArea
+        if contours:
+            contour = max(
+                contours, key=cv2.contourArea
+            )  # cv2.contourArea = biggest cv2.contourArea
             contour = cv2.convexHull(contour)
 
-            if(len(contour) >= 5):
+            if len(contour) >= 5:
                 ellipse = cv2.fitEllipse(contour)
-                mask_bgr = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR) #elipse can't take in gray mask
-                ellipse_contour = cv2.ellipse(mask_bgr, ellipse,(0,255,0),2)
+                mask_bgr = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)  # elipse can't take in gray mask
+                ellipse_contour = cv2.ellipse(mask_bgr, ellipse, (0, 255, 0), 2)
                 (xc, yc), (axes_width, axes_height), angle = ellipse
                 center_x = int(xc)
                 center_y = int(yc)
@@ -64,18 +62,18 @@ class Detector:
 
     # 1.5 meters
     def process(self, frame, depth=None, far_mm=1500, near_mm=300):
-        if(depth is None):
-            print("oh noh:(((")
+        if depth is None:
+            print('oh noh:(((')
         if depth is not None:
-            depth3 = np.dstack((depth,depth,depth))
-            frame = np.where((depth3 < near_mm) | (depth3 > far_mm),153,frame).astype(np.uint8)
+            depth3 = np.dstack((depth, depth, depth))
+            frame = np.where((depth3 < near_mm) | (depth3 > far_mm), 153, frame).astype(np.uint8)
 
         blurred = cv2.blur(frame, (5, 5))
         result_img, mask = self.find_ball(blurred)
         contours, ellipse_contour, approx, center_pt = self.contour(mask)
 
         if center_pt is not None:
-            cv2.circle(result_img, center_pt, 40, (0,255,0), 3)
+            cv2.circle(result_img, center_pt, 40, (0, 255, 0), 3)
         return result_img, center_pt
 
     def pixel_to_3d(self, u, v, depth_image, rgb_recieved, camera_model):
@@ -90,19 +88,17 @@ class Detector:
 
         # depth at pixel (u, v)
         # depth = self.depth_image[v, u]
-        patch = depth_image[max(v-3,0):v+4 ,max(u-3,0):u+4]
+        patch = depth_image[max(v - 3, 0) : v + 4, max(u - 3, 0) : u + 4]
         vals = patch[patch > 0]
         if vals.size == 0:
             return None
         depth = np.median(vals)
 
-        # TODO to meters. not sure what type of data realsense sends so convert both. can check later
         if depth_image.dtype == np.uint16:
             depth = float(depth) * 0.001
         elif depth_image.dtype == np.float32:
             depth = float(depth)
         else:
-            # self.get_logger().error("depth convert didnt work")
             return None
 
         # check invalid depth
@@ -112,8 +108,8 @@ class Detector:
         # pixel to 3d
         ray = camera_model.projectPixelTo3dRay((u, v))
         # depth is to the ball surface add the radius to reach the center
-        X = ray[0]/ray[2] * depth
-        Y = ray[1]/ray[2] * depth
+        X = ray[0] / ray[2] * depth
+        Y = ray[1] / ray[2] * depth
         Z = depth
 
         return X, Y, Z

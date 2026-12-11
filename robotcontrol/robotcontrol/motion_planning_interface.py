@@ -55,7 +55,7 @@ class MotionPlanningInterface:
 
     def declare_parameters(self):
         """Declare necessary ROS2 parameters."""
-        for config in ['ready','ready_swat', 'extended', 'open', 'close']:
+        for config in ['ready', 'ready_swat', 'extended', 'open', 'close']:
             self.node.declare_parameter(f'{config}.group_name', '')
             self.node.declare_parameter(f'{config}.names', [''])
             self.node.declare_parameter(f'{config}.positions', [0.0])
@@ -63,7 +63,6 @@ class MotionPlanningInterface:
         self.node.declare_parameter('hand_joints.names', [''])
         self.node.declare_parameter('link_names', [''])
         self.node.declare_parameter('hand_link_names', [''])
-        
 
     async def load_scene(self):
         """Load the planning scene."""

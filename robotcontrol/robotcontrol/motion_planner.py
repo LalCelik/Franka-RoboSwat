@@ -190,7 +190,12 @@ class MotionPlanner:
 
         goal_msg.request.pipeline_id = 'ompl'
 
-        if name_config == 'ready' or name_config == 'ready_swat' or name_config == 'extended' or name_config is None:
+        if (
+            name_config == 'ready'
+            or name_config == 'ready_swat'
+            or name_config == 'extended'
+            or name_config is None
+        ):
             goal_msg.request.group_name = 'fer_arm'
         elif name_config == 'open' or name_config == 'close':
             goal_msg.request.group_name = 'hand'
@@ -306,9 +311,7 @@ class MotionPlanner:
         request.max_velocity_scaling_factor = self.vel_scaling
         request.max_acceleration_scaling_factor = self.acc_scaling
 
-
         request.avoid_collisions = True
-
 
         response = await self.cart_client.call_async(request)
 
