@@ -86,9 +86,9 @@ Ball trajectory estimation is implemented in `WLSTrajectory Estimator` (`traject
 #### Exponential Recency Weighting & WLS Solve
 Each measurement is weighted by its age $-\tau_i = t_{\text{last}} - t_i \ge 0$ using `recency_tau_s=0.30` s and normalized by the maximum weight:
 
-$$w_i = \exp\!\left(-\frac{t_{\text{last}} - t_i}{\tau_{\text{recency}}}\right), \qquad \hat{w}_i = \frac{w_i}{\max_j w_j}$$
+$$w_i = \exp\left(-\frac{t_{\text{last}} - t_i}{\tau_{\text{recency}}}\right), \qquad \hat{w}_i = \frac{w_i}{\max_j w_j}$$
 
-Using the weighted design matrix $A_w = \operatorname{diag}(\sqrt{\hat{w}})[\mathbf{1}, \boldsymbol{\tau}]$ and weighted targets $B_w = \operatorname{diag}(\sqrt{\hat{w}})P_{\text{corr}}$, `predict()` solves the ridge-regularized normal equations (`ridge=1e-8`) for $\Theta = [\mathbf{p}_0, \mathbf{v}_0]^T$:
+Using the weighted design matrix $A_w = \mathrm{diag}(\sqrt{\hat{w}})\,[\mathbf{1},\ \boldsymbol{\tau}]$ and weighted targets $B_w = \mathrm{diag}(\sqrt{\hat{w}})\,P_{\text{corr}}$, `predict()` solves the ridge-regularized normal equations (`ridge=1e-8`) for $\Theta = [\mathbf{p}_0, \mathbf{v}_0]^T$:
 
 $$(A_w^T A_w + \lambda I_2)\,\Theta = A_w^T B_w$$
 
