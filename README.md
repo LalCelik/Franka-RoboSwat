@@ -3,6 +3,8 @@ Author: Danish, Lal, Jared, Vankley
 
 Franka motion planning interface for move it, with a pick-and-place demonstration.
 
+Our final project code is on branch `main-project`.
+
 ## Quickstart
 1. First, run the local Franka demo launch file.
     ```bash
