@@ -8,7 +8,7 @@ from cv_bridge import CvBridge
 from visualization_msgs.msg import Marker
 from geometry_msgs.msg import Point, PointStamped, Pose
 from robo_swat.detector import Detector
-from robo_swat.trajectory_estimators import EKFTrajectoryEstimator, WLSTrajectoryEstimator
+from robo_swat.trajectory_estimators import WLSTrajectoryEstimator
 import cv2
 from geometry_msgs.msg import TransformStamped, PoseStamped
 from nav_msgs.msg import Path
@@ -46,7 +46,7 @@ class Swatter(Node):
 
         self.bridge = CvBridge()
         self.depth_image = None
-        # self.ekf = EKFTrajectoryEstimator()
+
         self.wls = WLSTrajectoryEstimator()
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer,self)
@@ -66,11 +66,9 @@ class Swatter(Node):
         self.tf_broadcaster = TransformBroadcaster(self)
 
         # RViz visualization markers for both methods
-        self.ekf_marker_pub = self.create_publisher(Marker, '/ball_trajectory/ekf', 10)
         self.wls_marker_pub = self.create_publisher(Marker, '/ball_trajectory/wls', 10)
 
         # Timed trajectory paths for downstream robotcontrol nodes
-        self.ekf_path_pub = self.create_publisher(Path, '/ball_trajectory/ekf_path', 10)
         self.wls_path_pub = self.create_publisher(Path, '/ball_trajectory/wls_path', 10)
 
         self.point_pub = self.create_publisher(
@@ -686,7 +684,6 @@ class Swatter(Node):
 
         self.detected_pt.append((x, y, z, t))
         p_update = [p.point.x, p.point.y, p.point.z]
-        # self.ekf.update(p_update, t)
         self.wls.update(p_update, t)
         self.wls.fit_plane()
         if not self.trajectory_published and len(self.wls.buffer) > self.wls.min_frames:
@@ -813,18 +810,10 @@ class Swatter(Node):
             self.helix_start = time.perf_counter()
 
     def publish_trajectories(self):
-        """Roll out and publish both EKF and WLS trajectory predictions."""
-        # ekf_pred = self.ekf.predict(horizon_s=0.20, dt_step=0.004)
+        """Roll out and publish WLS trajectory predictions."""
         wls_pred = self.wls.predict(horizon_s=0.80, dt_step=0.005)
         self.time_debug_arr.append(("after prediction",time.perf_counter()))
 
-        # self._publish_prediction(
-        #     ekf_pred,
-        #     self.ekf_marker_pub,
-        #     self.ekf_path_pub,
-        #     ns='ball_trajectory_ekf',
-        #     color_rgba=(0.0, 0.8, 1.0, 1.0),  # Cyan for EKF
-        # )
         path = self._publish_prediction(
             wls_pred,
             self.wls_marker_pub,
@@ -844,14 +833,6 @@ class Swatter(Node):
         self.servo_timer.cancel()
         self.executor.create_task(self.run_trajectory, path)
         self.servo_timer = self.create_timer(0.01, self.servo_step) # TODO: Make timer period param
-
-        # if ekf_pred is not None and wls_pred is not None:
-        #     ekf_end = ekf_pred.positions[-1]
-        #     wls_end = wls_pred.positions[-1]
-            # self.get_logger().info(
-            #     f'EKF +200ms=({ekf_end[0]:.3f},{ekf_end[1]:.3f},{ekf_end[2]:.3f}) '
-            #     f'| WLS +200ms=({wls_end[0]:.3f},{wls_end[1]:.3f},{wls_end[2]:.3f})'
-            # )
 
     def publish_detected_point_markers(self, p):
 

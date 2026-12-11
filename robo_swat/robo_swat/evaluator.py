@@ -21,18 +21,18 @@ class CachedPrediction:
 
 class PredictionEvaluator(Node):
     """
-    Compute cumulative EKF and WLS position-error statistics versus horizon.
+    Compute WLS position-error statistics versus horizon.
 
     Every true measurement is compared against every cached prediction whose
     time span covers it. Each comparison has a lead time (truth time minus the
-    prediction's reference time) and is filed into a horizon bin. EKF and WLS
-    are only scored on a bin when both have a prediction for it, so both
+    prediction's reference time) and is filed into a horizon bin. WLS
+    is only scored on a bin when both have a prediction for it, so both
     methods are always evaluated on identical samples.
 
     Written by Claude, reviewed by Jared
 
     Published topics (Float64MultiArray, row-major):
-      /ball_trajectory/evaluation/ekf and /wls
+      /ball_trajectory/evaluation/wls
           shape (horizon, metric, statistic) = (n_bins, 4, 3)
           metric:    0 Euclidean, 1 |X|, 2 |Y|, 3 |Z|
           statistic: 0 mean, 1 median, 2 population std
@@ -41,7 +41,7 @@ class PredictionEvaluator(Node):
           shape (n_bins, 2) = [horizon_sec, sample_count]
     """
 
-    _METHODS = ('ekf', 'wls')
+    _METHODS = ('wls',)
 
     def __init__(self):
         """Initialize subscriptions, statistics, and result publishers."""
@@ -49,7 +49,6 @@ class PredictionEvaluator(Node):
 
         self.declare_parameter('true_position_topic', '/projectile/points')
         self.declare_parameter('wls_path_topic', '/ball_trajectory/wls_path')
-        self.declare_parameter('ekf_path_topic', '/ball_trajectory/ekf_path')
         self.declare_parameter('session_timeout_sec', 0.5)
         # Bin width should match the camera frame period (30 fps -> 1/30 s).
         self.declare_parameter('horizon_bin_sec', 1.0 / 30.0)
@@ -58,7 +57,6 @@ class PredictionEvaluator(Node):
         self.declare_parameter('min_lead_sec', 1e-3)
 
         true_topic = self.get_parameter('true_position_topic').value
-        ekf_topic = self.get_parameter('ekf_path_topic').value
         wls_topic = self.get_parameter('wls_path_topic').value
         self._session_timeout = float(
             self.get_parameter('session_timeout_sec').value
@@ -71,13 +69,9 @@ class PredictionEvaluator(Node):
         self._predictions = {m: deque(maxlen=30) for m in self._METHODS}
 
         self.create_subscription(PointStamped, true_topic, self._truth_callback, 10)
-        self.create_subscription(Path, ekf_topic, self._ekf_path_callback, 10)
         self.create_subscription(Path, wls_topic, self._wls_path_callback, 10)
 
         self._result_pubs = {
-            'ekf': self.create_publisher(
-                Float64MultiArray, '/ball_trajectory/evaluation/ekf', 10
-            ),
             'wls': self.create_publisher(
                 Float64MultiArray, '/ball_trajectory/evaluation/wls', 10
             ),
@@ -91,10 +85,6 @@ class PredictionEvaluator(Node):
         self._last_truth_sec: float | None = None
 
     # ------------------------------------------------------------------ paths
-
-    def _ekf_path_callback(self, msg: Path) -> None:
-        """Cache the latest EKF path."""
-        self._cache_path('ekf', msg)
 
     def _wls_path_callback(self, msg: Path) -> None:
         """Cache the latest WLS path."""
@@ -153,7 +143,7 @@ class PredictionEvaluator(Node):
         self._last_truth_sec = t_truth
 
         by_bin = {m: self._estimates_by_bin(m, t_truth) for m in self._METHODS}
-        common_bins = set(by_bin['ekf']) & set(by_bin['wls'])
+        common_bins = set(by_bin['wls'])
         if not common_bins:
             return
 
@@ -241,7 +231,7 @@ class PredictionEvaluator(Node):
         """Publish [horizon_sec, sample_count] for each bin."""
         n = self._n_bins
         rows = [
-            [(i + 1) * self._bin_sec, float(len(self._errors['ekf'][i]))]
+            [(i + 1) * self._bin_sec, float(len(self._errors['wls'][i]))]
             for i in range(n)
         ]
         message = Float64MultiArray()
@@ -258,19 +248,18 @@ class PredictionEvaluator(Node):
         stats = {m: self._compute_statistics(m) for m in self._METHODS}
         lines = ['Euclidean mean error by horizon (m):']
         for i in range(self._n_bins):
-            count = len(self._errors['ekf'][i])
+            count = len(self._errors['wls'][i])
             if count == 0:
                 continue
             lines.append(
                 f'  +{(i + 1) * self._bin_sec * 1000:3.0f} ms  n={count:3d}  '
-                f'EKF={stats["ekf"][i, 0, 0]:.4f}  '
                 f'WLS={stats["wls"][i, 0, 0]:.4f}'
             )
         return '\n'.join(lines)
 
     def _end_session(self) -> None:
         """Log the finished throw's summary and start fresh statistics."""
-        if any(self._errors['ekf'][i] for i in range(self._n_bins)):
+        if any(self._errors['wls'][i] for i in range(self._n_bins)):
             self.get_logger().info('Throw finished.\n' + self._format_summary())
         self._errors = self._empty_errors()
         # Cached paths are not cleared: each spans only ~0.2 s, shorter than the
