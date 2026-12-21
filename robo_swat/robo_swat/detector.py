@@ -1,22 +1,6 @@
 import cv2
 import numpy as np
 
-"""
-Ideas:
-OpenCV:
-- check if circle
-- check size
-- check if moving
-- limit depth
-
-with YOLO:
-- use open cv to identify potential ball send to yolo to confirm
-since sending smaller img it takes shorter (has enough time to check 2 or 3 times)
-
-Slow:
-- staight YOLO
-"""
-
 
 class Detector:
     def find_ball(self, images):
