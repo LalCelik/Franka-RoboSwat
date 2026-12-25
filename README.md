@@ -19,11 +19,11 @@ A software stack designed for a Franka that turns it into a baseball batting rob
 4. Use `ros2 launch robo_swat swat.launch.py` to start the batting bot. Rviz will open.
 5. Here is a video of the demo running in Rviz:
 
-https://github.com/user-attachments/assets/2edc0f4b-59a0-4c39-b886-ded35a415164
+https://github.com/user-attachments/assets/75e8d708-ec1b-49ba-8c67-de865f915f07
 
 6. Here is a video of the demo running in the real world:
 
-https://github.com/user-attachments/assets/bb3bcab0-d39e-4451-8dbc-6d4b38740c51
+https://github.com/user-attachments/assets/4cd4650e-4b8b-46ee-af2f-c8a4f1d235e2
 
 ## Software Architecture
 ### Overview
